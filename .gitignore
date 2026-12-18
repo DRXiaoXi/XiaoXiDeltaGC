@@ -1,0 +1,21 @@
+# 构建产物与发布包（通过 GitHub Releases 分发）
+/XiaoXiDeltaGC.exe
+/release/
+*.exe
+*.pdb
+*.zip
+*.7z
+*.rar
+*.bak
+
+# 本地测试与临时日志
+/test_samples/
+*.log
+*.tmp
+*.etl
+
+# 编辑器与系统缓存
+.vs/
+.vscode/
+Thumbs.db
+desktop.ini
