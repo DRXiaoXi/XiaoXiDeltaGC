@@ -1,4 +1,4 @@
-# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v2.6.1)
+# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v2.6.2)
 
 > **开源协议**：原创代码以 **[GPL-3.0-only](LICENSE)** 发布｜**官网下载**：https://deltaxiaoxi.xin/gc/ ｜**Releases**：https://github.com/DRXiaoXi/XiaoXiDeltaGC/releases/latest
 
@@ -6,7 +6,7 @@
 
 面向《三角洲行动》（天美工作室群旗下琳琅天上工作室 Team Jade，UE4.24 Shipping / DX12）玩家的轻量级绿色性能体检与 **AI 协同排障** 工具，基于 Windows 内置 `.NET Framework 4.x` 编译（零外部依赖、单文件仅 ~600 KB、内嵌高清图标、开箱即用），纯只读解析游戏日志即可一键诊断 **GC 卡顿、局内帧率走势、9 大已知卡顿元凶、着色器预热完整性、内存泄漏与硬件线程配置**，内置高上下文提示词引擎与自建服务器 + GitHub 双通道自动更新。
 
-### 六大核心功能页签（v2.6.1）
+### 六大核心功能页签（v2.6.2）
 
 1. **GC 延迟分析**
    - 自动扫描 **WeGame 国服 / 官方独立启动器 / Steam 国际服** 的 `DeltaForce\Saved\Logs`，支持直接拖放 `.log` / 文件夹 / **10GB+ `.zip` / `.7z` / `.rar` 压缩包**流式解析，自动识别 **XOR-`0x5C` 加密**与明文日志；

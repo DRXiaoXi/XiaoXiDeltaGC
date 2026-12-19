@@ -51,7 +51,9 @@ namespace XiaoXiDeltaGC
             Encoding.ASCII.GetBytes("OverallProgress"),
             Encoding.ASCII.GetBytes("PrecompilePSOInLaunch"),
             Encoding.ASCII.GetBytes("OnBeginLoadingMapPrecompilePSOHD"),
-            Encoding.ASCII.GetBytes("OnEndLoadingMapPrecompilePSOHD")
+            Encoding.ASCII.GetBytes("OnEndLoadingMapPrecompilePSOHD"),
+            Encoding.ASCII.GetBytes("FShaderPipelineCache completed"),
+            Encoding.ASCII.GetBytes("PSODone set")
         };
 
         private static readonly byte[] ResStreamingNeedle = Encoding.ASCII.GetBytes("LogResStreaming:");
@@ -1101,6 +1103,26 @@ namespace XiaoXiDeltaGC
                 return;
             }
 
+            if (line.IndexOf("FShaderPipelineCache completed", StringComparison.Ordinal) >= 0)
+            {
+                // Scope=1 is the full launch precompile; Scope=2/3 are incremental/per-map batches that also fire on 60% incomplete caches.
+                int scIdx = line.IndexOf("Scope=1", StringComparison.Ordinal);
+                if (scIdx >= 0)
+                {
+                    int nextIdx = scIdx + 7;
+                    if (nextIdx >= line.Length || !char.IsDigit(line[nextIdx]))
+                        Result.Meta.PsoLaunchPrecompileCompleted = true;
+                }
+                return;
+            }
+
+            if (line.IndexOf("PSODone set", StringComparison.Ordinal) >= 0)
+            {
+                if (line.IndexOf("0.0.0.0", StringComparison.Ordinal) < 0)
+                    Result.Meta.PsoLaunchPrecompileCompleted = true;
+                return;
+            }
+
             if (line.IndexOf("OverallProgress", StringComparison.Ordinal) >= 0
                 || line.IndexOf("PrecompilePSOInLaunch", StringComparison.Ordinal) >= 0)
             {
@@ -1110,8 +1132,8 @@ namespace XiaoXiDeltaGC
                     int pct;
                     if (int.TryParse(mProg.Groups[1].Value, out pct) && pct >= 0 && pct <= 100)
                     {
-                        if (!Result.Meta.PsoOverallProgressPct.HasValue || pct < Result.Meta.PsoOverallProgressPct.Value)
-                            Result.Meta.PsoOverallProgressPct = pct;
+                        // Take latest reported progress so a session that heals from 0% -> 100% is not stuck at 0%
+                        Result.Meta.PsoOverallProgressPct = pct;
                     }
                 }
                 var mPre = RePrecompileLaunch.Match(line);

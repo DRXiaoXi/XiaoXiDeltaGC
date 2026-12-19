@@ -120,7 +120,7 @@ namespace XiaoXiDeltaGC
                 {
                     { "app", "XiaoXiDeltaGC" },
                     { "nameCn", "晓夕洲GC检测工具" },
-                    { "version", "2.6.1" },
+                    { "version", "2.6.2" },
                     { "pid", Process.GetCurrentProcess().Id },
                     { "host", "127.0.0.1" },
                     { "port", Port },
@@ -551,7 +551,7 @@ namespace XiaoXiDeltaGC
             return new Dictionary<string, object>
             {
                 { "app", "XiaoXiDeltaGC (晓夕洲GC检测工具)" },
-                { "version", "2.6.1" },
+                { "version", "2.6.2" },
                 { "baseUrl", BaseUrl },
                 { "discoveryFile", DiscoveryFilePath },
                 { "auth", "none (127.0.0.1 loopback only)" },

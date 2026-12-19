@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("XiaoXiDeltaGC")]
 [assembly: AssemblyDescription("晓夕洲GC检测工具 — 《三角洲行动》GC 延迟分析与实时监测工具")]
 [assembly: AssemblyProduct("XiaoXiDeltaGC")]
-[assembly: AssemblyVersion("2.6.1.0")]
-[assembly: AssemblyFileVersion("2.6.1.0")]
+[assembly: AssemblyVersion("2.6.2.0")]
+[assembly: AssemblyFileVersion("2.6.2.0")]
 
 namespace XiaoXiDeltaGC
 {

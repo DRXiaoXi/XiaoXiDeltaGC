@@ -387,6 +387,7 @@ namespace XiaoXiDeltaGC
         // v2.5.1 Built-in PSO prewarm progress & cache validity (both standard & -alllog)
         public int? OverallProgressPct;
         public bool? PrecompilePsoInLaunch;
+        public bool PsoLaunchPrecompileCompleted;
         public bool? PsoCacheFileInvalid;
         public bool? PsoVersionInvalid;
         public bool? GpuDriverVersionInvalid;
@@ -399,10 +400,16 @@ namespace XiaoXiDeltaGC
         {
             get
             {
-                return (OverallProgressPct.HasValue && OverallProgressPct.Value < 100)
-                    || (PsoCacheFileInvalid.HasValue && PsoCacheFileInvalid.Value)
-                    || (PsoVersionInvalid.HasValue && PsoVersionInvalid.Value)
-                    || (GpuDriverVersionInvalid.HasValue && GpuDriverVersionInvalid.Value);
+                bool launchHealed = PsoLaunchPrecompileCompleted
+                    || (PrecompilePsoInLaunch.HasValue && PrecompilePsoInLaunch.Value
+                        && (!OverallProgressPct.HasValue || OverallProgressPct.Value >= 100));
+                bool progressBad = OverallProgressPct.HasValue && OverallProgressPct.Value < 80 && !PsoLaunchPrecompileCompleted;
+                bool fileBad = PsoCacheFileInvalid.HasValue && PsoCacheFileInvalid.Value && !PsoLaunchPrecompileCompleted;
+                bool verBad = PsoVersionInvalid.HasValue && PsoVersionInvalid.Value
+                    && !launchHealed && !(OverallProgressPct.HasValue && OverallProgressPct.Value >= 100);
+                bool drvBad = GpuDriverVersionInvalid.HasValue && GpuDriverVersionInvalid.Value
+                    && !launchHealed && !(OverallProgressPct.HasValue && OverallProgressPct.Value >= 100);
+                return progressBad || fileBad || verBad || drvBad;
             }
         }
 
@@ -631,6 +638,7 @@ namespace XiaoXiDeltaGC
         // v2.5.1 Built-in PSO prewarm progress & cache validity (both standard & -alllog)
         public int? PsoOverallProgressPct;
         public bool? PrecompilePsoInLaunch;
+        public bool PsoLaunchPrecompileCompleted;
         public bool? PsoCacheFileInvalid;
         public bool? PsoVersionInvalid;
         public bool? GpuDriverVersionInvalid;
@@ -1000,6 +1008,7 @@ namespace XiaoXiDeltaGC
 
             r.OverallProgressPct = m.PsoOverallProgressPct;
             r.PrecompilePsoInLaunch = m.PrecompilePsoInLaunch;
+            r.PsoLaunchPrecompileCompleted = m.PsoLaunchPrecompileCompleted;
             r.PsoCacheFileInvalid = m.PsoCacheFileInvalid;
             r.PsoVersionInvalid = m.PsoVersionInvalid;
             r.GpuDriverVersionInvalid = m.GpuDriverVersionInvalid;
@@ -1008,50 +1017,66 @@ namespace XiaoXiDeltaGC
             r.PsoLibrarySizeKb = m.PsoLibrarySizeKb;
             r.MapLoadPsoPrecompileSec = m.MapLoadPsoPrecompileSec;
 
+            bool launchHealed = r.PsoLaunchPrecompileCompleted
+                || (r.PrecompilePsoInLaunch.HasValue && r.PrecompilePsoInLaunch.Value
+                    && (!r.OverallProgressPct.HasValue || r.OverallProgressPct.Value >= 100));
+            bool hasProgressTail = r.OverallProgressPct.HasValue
+                && r.OverallProgressPct.Value >= 80 && r.OverallProgressPct.Value < 100
+                && !r.PsoLaunchPrecompileCompleted;
+
             var cacheReasons = new List<string>();
-            if (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 100)
-                cacheReasons.Add(string.Format("引擎自检着色器预热总进度仅 {0}% (<100%)", r.OverallProgressPct.Value));
-            if (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value)
+            if (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 80 && !r.PsoLaunchPrecompileCompleted)
+                cacheReasons.Add(string.Format("引擎自检着色器预热总进度仅 {0}% (<80%)", r.OverallProgressPct.Value));
+            if (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value && !r.PsoLaunchPrecompileCompleted)
                 cacheReasons.Add("PSOCache 缓存文件失效(PSOCacheFileInvalid=true)");
-            if (r.PsoVersionInvalid.HasValue && r.PsoVersionInvalid.Value)
+            if (r.PsoVersionInvalid.HasValue && r.PsoVersionInvalid.Value
+                && !launchHealed && !(r.OverallProgressPct.HasValue && r.OverallProgressPct.Value >= 100))
                 cacheReasons.Add("游戏版本变更导致旧着色器失效(PSOVersionInvalid=true)");
-            if (r.GpuDriverVersionInvalid.HasValue && r.GpuDriverVersionInvalid.Value)
+            if (r.GpuDriverVersionInvalid.HasValue && r.GpuDriverVersionInvalid.Value
+                && !launchHealed && !(r.OverallProgressPct.HasValue && r.OverallProgressPct.Value >= 100))
                 cacheReasons.Add("显卡驱动变更导致旧着色器失效(GPUDriverVersionInvalid=true)");
-            if (r.IsCacheIncomplete)
-            {
-                if (r.PrecompilePsoInLaunch.HasValue && !r.PrecompilePsoInLaunch.Value)
-                    cacheReasons.Add("启动时未自动触发全量预编译(PrecompilePSOInLaunch=false)");
-                if (r.MapLoadPsoPrecompileSec.HasValue && r.MapLoadPsoPrecompileSec.Value >= 2.0)
-                    cacheReasons.Add(string.Format("进图读条被迫现场预编译耗时 {0:F1}s", r.MapLoadPsoPrecompileSec.Value));
-                if (r.DxCacheSizeKb.HasValue && r.DxCacheSizeKb.Value < 20480)
-                    cacheReasons.Add(string.Format("驱动 DXCache 仅 {0:F1} MB（疑似刚被清空或重建中）", r.DxCacheSizeKb.Value / 1024.0));
-            }
+            if (r.IsCacheIncomplete && r.MapLoadPsoPrecompileSec.HasValue && r.MapLoadPsoPrecompileSec.Value >= 30.0)
+                cacheReasons.Add(string.Format("进图读条现场预编译耗时偏长 {0:F1}s", r.MapLoadPsoPrecompileSec.Value));
 
             if (!r.IsAllLogAvailable)
             {
                 if (r.IsCacheIncomplete)
                 {
                     r.Verdict = ShaderPrewarmVerdict.RecommendRePrewarm;
-                    r.Severity = ((r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 85) || (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value))
+                    r.Severity = ((r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 60)
+                        || (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value && !r.PsoLaunchPrecompileCompleted))
                         ? HealthLevel.Severe : HealthLevel.Elevated;
-                    r.BadgeText = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 100)
+                    r.BadgeText = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 80)
                         ? string.Format("⚠预热残缺 ({0}%)", r.OverallProgressPct.Value)
                         : "⚠缓存失效需重预热";
-                    r.VerdictTitle = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 100)
+                    r.VerdictTitle = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 80)
                         ? string.Format("🔴 着色器缓存残缺/预热未完成：引擎上报总进度仅 {0}%（标准日志即可直接实证）", r.OverallProgressPct.Value)
-                        : "🔴 检测到引擎上报着色器缓存失效（建议重新预热）";
-                    r.VerdictReason = "检测到缓存未预热完成：" + string.Join("；", cacheReasons) + "。官方预编译表内缺失的着色器会在进图读条和局内后台补编，拖慢加载并诱发抽帧。";
+                        : "🔴 检测到引擎上报着色器缓存失效（且本局未见完成重建）";
+                    r.VerdictReason = "检测到缓存明显未预热完成：" + string.Join("；", cacheReasons) + "。官方预编译表内缺失的着色器会在进图和局内后台补编，拖慢加载并可能诱发抽帧。";
                     r.ActionSuggestion = "建议在游戏设置中点击「重新编译着色器」并等待跑到 100%（或临时加一次启动项 -WarmAllPSOWhenLaunch 完整预热后移除）；注意 N 卡控制面板「着色器缓存大小」务必保持「驱动程序默认值」，切勿改为 10GB 或无限制。";
+                }
+                else if (hasProgressTail)
+                {
+                    r.Verdict = ShaderPrewarmVerdict.ObserveNextMatch;
+                    r.Severity = HealthLevel.Good;
+                    r.BadgeText = string.Format("预热 {0}% (接近完成)", r.OverallProgressPct.Value);
+                    r.VerdictTitle = string.Format("🟡 着色器预热已达 {0}%（仅剩后台收尾，通常不影响实战）", r.OverallProgressPct.Value);
+                    r.VerdictReason = "引擎自检预热进度在 80%–99% 之间，一般仅剩高画质档位的后台预热尾巴，对主流中/低/高画质影响很小，标准日志亦无运行时 PSO 尖峰明细。";
+                    r.ActionSuggestion = "无需手动清缓存，正常游玩或在大厅挂机几分钟让后台收尾即可；若仍感明显卡顿，可临时加启动项 -alllog -LOCALLOGTIMES 打 1 局再排查。";
                 }
                 else
                 {
                     r.Verdict = ShaderPrewarmVerdict.Unavailable;
                     r.Severity = HealthLevel.Good;
-                    if (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value >= 100)
+                    if ((r.OverallProgressPct.HasValue && r.OverallProgressPct.Value >= 100) || r.PsoLaunchPrecompileCompleted)
                     {
-                        r.BadgeText = "预热100% (明细需-alllog)";
-                        r.VerdictTitle = "着色器预热进度 100%（标准日志不含运行时新 PSO 尖峰明细）";
-                        r.VerdictReason = "引擎自检显示官方预编译表进度已达 100%，但标准日志不打印局内未命中表的新 PSO 事件，无法单独核算卡顿占比。";
+                        r.BadgeText = r.PsoLaunchPrecompileCompleted ? "本局已预热完成 (100%)" : "预热100% (明细需-alllog)";
+                        r.VerdictTitle = r.PsoLaunchPrecompileCompleted
+                            ? "🟢 本局已完成着色器预编译（标准日志不含运行时新 PSO 明细）"
+                            : "着色器预热进度 100%（标准日志不含运行时新 PSO 尖峰明细）";
+                        r.VerdictReason = r.PsoLaunchPrecompileCompleted
+                            ? "尽管启动快照可能曾标记版本/驱动变动，但引擎已在本局启动阶段完成全量预编译并写回完成状态，无需再次重预热。"
+                            : "引擎自检显示官方预编译表进度已达 100%，但标准日志不打印局内未命中表的新 PSO 事件，无法单独核算卡顿占比。";
                         r.ActionSuggestion = "当前预热进度正常，无需清理缓存；若局内仍怀疑着色器卡顿，可临时加启动项 -alllog -LOCALLOGTIMES 打 1 局后导入量化占比，排查完请移除。";
                     }
                     else
@@ -1066,86 +1091,104 @@ namespace XiaoXiDeltaGC
                 return;
             }
 
+            // Relaxed runtime redline: pure PSO count never triggers a redline without actual >=25ms stutter impact.
             bool hasRedLine =
                 r.IsCacheIncomplete
-                || r.PsoSpikeCount >= 3
-                || r.PsoCorrelatedJankCount >= 1
-                || r.PsoSpikeMaxMs >= 60.0
-                || (r.PsoSpikeCount >= 2 && r.SpikeMsShareOfNonGcPct >= 15.0)
-                || r.SteadyNewPsoCount >= 20;
+                || r.PsoSpikeCount >= 6
+                || (r.PsoSpikeCount >= 4 && r.SpikeMsShareOfNonGcPct >= 25.0)
+                || r.PsoSpikeMaxMs >= 100.0
+                || r.PsoCorrelatedJankCount >= 3;
 
             bool hasYellowLine =
-                !hasRedLine && (r.SteadyNewPsoCount >= 8 || r.PsoSpikeCount >= 1);
+                !hasRedLine && (
+                    hasProgressTail
+                    || r.PsoSpikeCount >= 2
+                    || r.PsoCorrelatedJankCount >= 1
+                    || r.SteadyPsoPer10Min >= 30.0
+                    || (r.TrackedGameMinutes < 5.0 && r.SteadyNewPsoCount >= 35));
 
             if (hasRedLine)
             {
                 r.Verdict = ShaderPrewarmVerdict.RecommendRePrewarm;
-                r.Severity = (r.PsoSpikeCount >= 5
-                    || r.PsoCorrelatedJankCount >= 2
-                    || r.PsoSpikeMaxMs >= 100.0
-                    || r.SteadyNewPsoCount >= 40
-                    || (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 85)
-                    || (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value))
+                r.Severity = (r.PsoSpikeCount >= 8
+                    || r.PsoCorrelatedJankCount >= 4
+                    || r.PsoSpikeMaxMs >= 150.0
+                    || (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 60 && !r.PsoLaunchPrecompileCompleted)
+                    || (r.PsoCacheFileInvalid.HasValue && r.PsoCacheFileInvalid.Value && !r.PsoLaunchPrecompileCompleted))
                     ? HealthLevel.Severe : HealthLevel.Elevated;
 
                 if (r.IsCacheIncomplete)
                 {
-                    r.BadgeText = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 100)
+                    r.BadgeText = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 80)
                         ? string.Format("⚠预热残缺 ({0}%)", r.OverallProgressPct.Value)
                         : "⚠缓存失效需重预热";
-                    r.VerdictTitle = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 100)
+                    r.VerdictTitle = (r.OverallProgressPct.HasValue && r.OverallProgressPct.Value < 80)
                         ? string.Format("🔴 着色器缓存残缺/预热未完成：总进度仅 {0}%（局内表外新 PSO {1} 个 / 稳态 {2} 个，尖峰 {3} 次）",
                             r.OverallProgressPct.Value, r.GameNewPsoCount, r.SteadyNewPsoCount, r.PsoSpikeCount)
-                        : string.Format("🔴 检测到引擎上报着色器缓存失效（稳态新 PSO {0} 个，着色器尖峰 {1} 次）",
+                        : string.Format("🔴 检测到引擎上报着色器缓存失效且未完成重建（稳态新 PSO {0} 个，着色器尖峰 {1} 次）",
                             r.SteadyNewPsoCount, r.PsoSpikeCount);
                 }
                 else
                 {
                     r.BadgeText = r.PsoSpikeCount > 0
                         ? string.Format("⚠建议重预热 (占{0:F1}%)", r.SpikeMsShareOfAllPct > 0 ? r.SpikeMsShareOfAllPct : r.SpikeMsShareOfNonGcPct)
-                        : (r.PsoCorrelatedJankCount > 0
-                            ? string.Format("⚠建议重预热 (关联{0}次Jank)", r.PsoCorrelatedJankCount)
-                            : string.Format("⚠建议重预热 (稳态{0}PSO)", r.SteadyNewPsoCount));
-                    r.VerdictTitle = string.Format("🔴 触及重预热红线：稳态新 PSO {0} 个，直接造成 {1} 次着色器卡顿（耗时占全卡顿 {2:F1}% / 非GC {3:F1}%）",
-                        r.SteadyNewPsoCount, r.PsoSpikeCount, r.SpikeMsShareOfAllPct, r.SpikeMsShareOfNonGcPct);
+                        : string.Format("⚠建议重预热 (关联{0}次Jank)", r.PsoCorrelatedJankCount);
+                    r.VerdictTitle = string.Format("🔴 触及重预热红线：稳态着色器尖峰 {0} 次，耗时占全卡顿 {1:F1}% / 非GC {2:F1}%（峰值 {3:F0} ms）",
+                        r.PsoSpikeCount, r.SpikeMsShareOfAllPct, r.SpikeMsShareOfNonGcPct, r.PsoSpikeMaxMs);
                 }
 
                 var reasons = new List<string>();
                 if (cacheReasons.Count > 0) reasons.AddRange(cacheReasons);
-                if (r.PsoSpikeCount >= 3) reasons.Add(string.Format("稳态着色器尖峰 {0} 次(>=3)", r.PsoSpikeCount));
-                if (r.PsoSpikeMaxMs >= 60.0) reasons.Add(string.Format("单次峰值 {0:F0}ms(>=60ms)", r.PsoSpikeMaxMs));
-                if (r.PsoCorrelatedJankCount >= 1) reasons.Add(string.Format("关联实战大卡顿(Jank) {0} 次", r.PsoCorrelatedJankCount));
-                if (r.PsoSpikeCount >= 2 && r.SpikeMsShareOfNonGcPct >= 15.0) reasons.Add(string.Format("占非GC卡顿耗时 {0:F1}%(>=15%)", r.SpikeMsShareOfNonGcPct));
-                if (r.SteadyNewPsoCount >= 20) reasons.Add(string.Format("稳态新PSO {0} 个(>=20)", r.SteadyNewPsoCount));
+                if (r.PsoSpikeCount >= 6) reasons.Add(string.Format("稳态着色器尖峰 {0} 次(>=6)", r.PsoSpikeCount));
+                if (r.PsoSpikeMaxMs >= 100.0) reasons.Add(string.Format("单次峰值 {0:F0}ms(>=100ms)", r.PsoSpikeMaxMs));
+                if (r.PsoCorrelatedJankCount >= 3) reasons.Add(string.Format("关联实战大卡顿(Jank) {0} 次(>=3)", r.PsoCorrelatedJankCount));
+                if (r.PsoSpikeCount >= 4 && r.SpikeMsShareOfNonGcPct >= 25.0) reasons.Add(string.Format("占非GC卡顿耗时 {0:F1}%(>=25%)", r.SpikeMsShareOfNonGcPct));
                 string hiddenNote = r.IsCacheIncomplete
                     ? "（注：缓存丢失/残缺时，官方预编译表内的着色器会在进图和后台静默重编，不会计入“表外新 PSO”，但仍会拉长进图并引发局内掉帧）"
                     : "";
                 r.VerdictReason = "触发红线条件：" + string.Join("；", reasons) + "。" + hiddenNote;
                 r.ActionSuggestion = r.IsCacheIncomplete
-                    ? "建议立即在游戏设置中点击「重新编译着色器」并等待跑到 100%（或临时加一次 -WarmAllPSOWhenLaunch 完整预热后移除）；注意 N 卡控制面板「着色器缓存大小」请保持「驱动程序默认值」，切勿改为 10GB 或无限制，否则易引发抽帧。"
-                    : "若这是同一张老图的第 2 局及以上仍超标，建议清理旧 PSOCache 并用一次 -WarmAllPSOWhenLaunch 重预热（注意：N 卡控制面板「着色器缓存大小」请保持「驱动程序默认值」，切勿改为 10GB 或无限制，否则易引发抽帧）。";
+                    ? "建议在游戏设置中点击「重新编译着色器」并等待跑到 100%（或临时加一次 -WarmAllPSOWhenLaunch 完整预热后移除）；注意 N 卡控制面板「着色器缓存大小」请保持「驱动程序默认值」，切勿改为 10GB 或无限制，否则易引发抽帧。"
+                    : "若这是同一张老图的第 2 局及以上仍反复出现着色器尖峰，再考虑清理旧 PSOCache 并用一次 -WarmAllPSOWhenLaunch 重预热（注意：N 卡控制面板「着色器缓存大小」请保持「驱动程序默认值」，切勿改为 10GB 或无限制，否则易引发抽帧）。";
             }
             else if (hasYellowLine)
             {
                 r.Verdict = ShaderPrewarmVerdict.ObserveNextMatch;
                 r.Severity = HealthLevel.Good;
-                r.BadgeText = r.PsoSpikeCount > 0
-                    ? string.Format("黄线观察 (占{0:F1}%)", r.SpikeMsShareOfAllPct)
-                    : string.Format("黄线观察 (稳态{0}PSO)", r.SteadyNewPsoCount);
-                r.VerdictTitle = string.Format("🟡 处于冷启动补录观察区：局内新 PSO {0} 个（稳态 {1} 个），造成 {2} 次 >=25ms 卡顿（耗时占比 {3:F1}%）",
-                    r.GameNewPsoCount, r.SteadyNewPsoCount, r.PsoSpikeCount, r.SpikeMsShareOfAllPct);
-                r.VerdictReason = "刚更新驱动/版本或首局遇到新枪皮/干员时，少量新 PSO 边玩边补录属正常现象，尚未达到清理重预热红线。";
-                r.ActionSuggestion = "先不要清理缓存！同一张图再打 1 把复测：若第 2 局稳态新 PSO 跌至 <8 且着色器卡顿归零，说明缓存已收敛；若仍反复超标再重预热。";
+                if (hasProgressTail)
+                {
+                    r.BadgeText = string.Format("预热 {0}% (接近完成)", r.OverallProgressPct.Value);
+                    r.VerdictTitle = string.Format("🟡 着色器预热已达 {0}%（后台尾巴收尾中）：局内新 PSO {1} 个（稳态 {2} 个），>=25ms 尖峰 {3} 次",
+                        r.OverallProgressPct.Value, r.GameNewPsoCount, r.SteadyNewPsoCount, r.PsoSpikeCount);
+                    r.VerdictReason = "预热总进度在 80%–99% 之间，通常只剩高画质档位的后台预热尾巴，尚未造成严重着色器卡顿红线。";
+                    r.ActionSuggestion = "先不要清理缓存！正常游玩或大厅挂机几分钟让后台收尾；只有同一张老图第 2 局仍反复出现 >=25ms 着色器尖峰再考虑重预热。";
+                }
+                else
+                {
+                    r.BadgeText = r.PsoSpikeCount > 0
+                        ? string.Format("黄线观察 (尖峰{0}次/{1:F1}%)", r.PsoSpikeCount, r.SpikeMsShareOfAllPct)
+                        : (r.PsoCorrelatedJankCount > 0
+                            ? string.Format("黄线观察 (关联{0}次Jank)", r.PsoCorrelatedJankCount)
+                            : string.Format("黄线观察 ({0:F1}/10分)", r.SteadyPsoPer10Min));
+                    r.VerdictTitle = string.Format("🟡 处于正常补录观察区：局内新 PSO {0} 个（稳态 {1} 个，{2:F1}/10分），>=25ms 尖峰 {3} 次（耗时占比 {4:F1}%）",
+                        r.GameNewPsoCount, r.SteadyNewPsoCount, r.SteadyPsoPer10Min, r.PsoSpikeCount, r.SpikeMsShareOfAllPct);
+                    r.VerdictReason = "首局/更新后或全面战场开局遇到新皮肤/特效时边玩边补录表外 PSO 属正常现象，尚未达到重预热红线。";
+                    r.ActionSuggestion = "先不要清理缓存！同一张图再打 1 把复测：若第 2 局着色器尖峰未升高，说明缓存已基本收敛。";
+                }
             }
             else
             {
                 r.Verdict = ShaderPrewarmVerdict.DoNotPrewarm;
                 r.Severity = HealthLevel.Good;
-                r.BadgeText = "无需重预热 (0%)";
-                string progPart = r.OverallProgressPct.HasValue ? string.Format("预热进度 {0}%，", r.OverallProgressPct.Value) : "";
-                r.VerdictTitle = string.Format("🟢 缓存健康，切勿重预热：{0}局内新 PSO {1} 个（稳态 {2} 个），着色器卡顿 0 次（占比 0%）",
-                    progPart, r.GameNewPsoCount, r.SteadyNewPsoCount);
-                r.VerdictReason = "实战稳态未触发着色器阻塞，缓存命中健康；清缓存重预热反而会让接下来 2–3 局重新冷编译变卡。";
+                r.BadgeText = r.PsoSpikeCount > 0
+                    ? string.Format("无需重预热 (仅{0}次)", r.PsoSpikeCount)
+                    : "无需重预热 (0%)";
+                string progPart = r.PsoLaunchPrecompileCompleted
+                    ? "本局已完成全量预编译，"
+                    : (r.OverallProgressPct.HasValue ? string.Format("预热进度 {0}%，", r.OverallProgressPct.Value) : "");
+                r.VerdictTitle = string.Format("🟢 缓存健康，切勿重预热：{0}局内新 PSO {1} 个（稳态 {2} 个 / {3:F1}/10分），着色器尖峰 {4} 次（占比 {5:F1}%）",
+                    progPart, r.GameNewPsoCount, r.SteadyNewPsoCount, r.SteadyPsoPer10Min, r.PsoSpikeCount, r.SpikeMsShareOfAllPct);
+                r.VerdictReason = "未触发明显着色器编译阻塞（纯表外 PSO 数量本身且未造成频繁卡顿时不判故障）；盲目清缓存反而会让接下来 2–3 局重新冷编译变卡。";
                 r.ActionSuggestion = "不要动着色器缓存！若局内仍感卡顿，请优先排查 GC、900MB 纹理流送池节流、外设断联或周期性外部阻塞。";
             }
 

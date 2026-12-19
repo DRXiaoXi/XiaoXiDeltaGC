@@ -273,10 +273,12 @@ namespace XiaoXiDeltaGC
                 var sh = s.ShaderStutter;
                 var cacheBits = new List<string>();
                 if (sh.OverallProgressPct.HasValue)
-                    cacheBits.Add(string.Format("引擎自检预热总进度 `{0}%`{1}", sh.OverallProgressPct.Value, sh.OverallProgressPct.Value < 100 ? " (**⚠ 未完成/缓存残缺!**)" : ""));
+                    cacheBits.Add(string.Format("引擎自检预热总进度 `{0}%`{1}", sh.OverallProgressPct.Value, sh.OverallProgressPct.Value < 80 ? " (**⚠ 预热严重残缺!**)" : (sh.OverallProgressPct.Value < 100 ? " (仅后台收尾)" : "")));
+                if (sh.PsoLaunchPrecompileCompleted)
+                    cacheBits.Add("本局已完成全量预编译");
                 if (sh.PrecompilePsoInLaunch.HasValue)
                     cacheBits.Add("启动预编译 `" + (sh.PrecompilePsoInLaunch.Value ? "true" : "false") + "`");
-                if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 2.0)
+                if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 30.0)
                     cacheBits.Add(string.Format("进图读条现场预编译 `{0:F1}s`", sh.MapLoadPsoPrecompileSec.Value));
                 if (sh.DxCacheSizeKb.HasValue)
                     cacheBits.Add(string.Format("DXCache `{0:F1} MB`", sh.DxCacheSizeKb.Value / 1024.0));
@@ -290,12 +292,12 @@ namespace XiaoXiDeltaGC
                         sh.BadgeText, sh.SteadyNewPsoCount, sh.SteadyPsoPer10Min, sh.PsoSpikeCount, sh.PsoSpikeTotalMs, sh.PsoSpikeMaxMs,
                         sh.SpikeMsShareOfAllPct, sh.SpikeMsShareOfNonGcPct, cachePrefix));
                     if (sh.IsCacheIncomplete)
-                        sb.AppendLine("  - **⚠ 重点提醒 AI**：当前着色器缓存残缺/未预热到 100%！丢失缓存后，官方预编译表内的着色器会在进图读条和局内后台静默重编，不会刷屏“表外新 PSO”，**绝不能因为表外新 PSO 数量少就当成“黄线观察”**，必须优先建议重新编译着色器跑到 100%！");
+                        sb.AppendLine("  - **⚠ 重点提醒 AI**：当前着色器缓存明显残缺（总进度 `< 80%` 或缓存文件失效且本局未完成重建），丢失缓存后官方预编译表内的着色器会在进图读条和局内后台静默重编，不会刷屏“表外新 PSO”，建议在游戏设置里重新编译着色器跑到 100%！");
                 }
                 else if (sh.IsCacheIncomplete)
                 {
                     sb.AppendLine(string.Format("- **着色器 (PSO) 核算**: **`{0}`** | {1}标准日志已直接实证缓存残缺（表外 PSO 尖峰未采集）", sh.BadgeText, cachePrefix));
-                    sb.AppendLine("  - **⚠ 重点提醒 AI**：虽然当前是标准日志，但引擎自检已直接实证预热进度未达 100% / 缓存失效，必须明确建议玩家在游戏设置里重新编译着色器跑到 100%！");
+                    sb.AppendLine("  - **⚠ 重点提醒 AI**：虽然当前是标准日志，但引擎自检已直接实证预热进度 `< 80%` / 缓存文件失效且本局未完成重建，建议玩家在游戏设置里重新编译着色器跑到 100%！");
                 }
                 else
                 {
@@ -391,9 +393,9 @@ namespace XiaoXiDeltaGC
                     sb.AppendLine("   - **低 (`Level 0`) 也有反直觉雷区**：会把纹理池直接砍成 **80 MB** 且把模型网格流送池锁死 **150 MB**（仅适合 4GB 极小显存保底，8GB+ 显卡不要选「低」）；");
                     sb.AppendLine("   - **最佳甜点**：8GB+ 显卡推荐「纹理质量 = **高**」（给足 680–1000 MB 池且解除网格池限制），4–6GB 显存选「中」；「纹理过滤」只改各向异性过滤（1x/4x/8x/16x），不吃流送池且几乎零掉帧，建议高/极高/极致；**「纹理流送」切勿设「低」（低档会关闭贴花多线程 `r.Decal.ParallelBuildVisible=0`、把保底预算压到 230 MB、每帧仅卸 15 张旧贴图且时间片仅 0.3ms），推荐「高」或「极高」（极高档还额外开启贴花实例化合批且不遮挡视野）**。");
                     sb.AppendLine("2. **按两套红线界限决定是否重预热着色器**：");
-                    sb.AppendLine("   - **红线 A（预热残缺，标准日志和 `-alllog` 都能直接实证）**：只要引擎上报预热总进度 `< 100%`（例如仅 60%），或报缓存/版本/驱动失效（常伴随进图读条被迫预编译数秒、DXCache 仅 1 MB 左右），**无论表外新 PSO 数量是多是少，都说明官方预编译表缓存已丢失或未跑完，必须立刻建议在游戏设置里重新编译着色器并等跑到 100%**（或临时用一次 `-WarmAllPSOWhenLaunch` 后移除）；");
-                    sb.AppendLine("   - **红线 B（表外运行时新 PSO 爆表，仅 `-alllog` 采集）**：老图第 2 局仍稳态新 PSO ≥ 20、或着色器尖峰 ≥ 3 次、或单次 ≥ 60 ms、或耗时占非 GC ≥ 15% 时，再建议清理重预热；");
-                    sb.AppendLine("   - 仅当预热进度已达 100% 且实测表外 PSO 绿线（0 次卡顿）时，才**严禁乱清缓存**；若为标准日志且进度 100%，如实告知“预热进度 100%，但标准日志未记录表外新 PSO 明细”；");
+                    sb.AppendLine("   - **红线 A（明显预热残缺，标准日志和 `-alllog` 都能直接实证）**：仅当引擎上报预热总进度 **`< 80%`**，或 `PSOCacheFileInvalid=true` 且本局未完成重建时，才建议在游戏设置里重新编译着色器并等跑到 100%（`80%–99%` 多为高画质后台收尾，只需提示挂机收尾，不必惊慌重编；若本局已完成全量预编译且达 `100%`，启动快照里的 `PSOVersionInvalid` 视为已自愈）；");
+                    sb.AppendLine("   - **红线 B（表外运行时着色器真实造成卡顿，仅 `-alllog` 采集）**：**纯表外新 PSO 数量（哪怕首局 30–50 个）只要没造成卡顿就不要判红线！** 仅当稳态着色器尖峰 `>= 6` 次、或单次 `>= 100 ms`、或 `>= 4` 次且占非 GC 耗时 `>= 25%`、或关联 `>= 3` 次实战大卡顿（Jank）时，再建议老图第 2 局仍超标才清理重预热；");
+                    sb.AppendLine("   - 未触及红线时**严禁乱清健康缓存**（清了反而会让接下来 2–3 局冷编译变卡）；若为标准日志且进度 `>= 80%`，如实告知“预热进度正常/接近完成，标准日志未记录表外新 PSO 明细”；");
                     sb.AppendLine("   - **N 卡控制面板「着色器缓存大小」务必保持「驱动程序默认值」（日志中应为 `DriverDefault`）**，切勿改成 10GB、无限制或关闭（实测改动默认值容易引起抽帧）。");
                     sb.AppendLine("3. **621.x 驱动与闪屏核查**：若驱动为 NVIDIA `621.x` 且存在 DLSS 覆盖，仅在玩家实际遇到闪屏/黑屏时核查驱动覆盖或着色器缓存，正常时不建议折腾换驱动。");
                     break;
@@ -437,7 +439,7 @@ namespace XiaoXiDeltaGC
             sb.AppendLine("2. **第三方监控 / 叠加层阻塞**：**游戏加加 (`GamePP`)** 是实证头号周期抽帧（含 ~481s 定时大掉帧）元凶；MSI Afterburner 本体一般不抽帧，仅需取消勾选 `GPU Power(W)/电压` 轮询。");
             sb.AppendLine("3. **ACE-PBC 启动 3–5 分钟冷启动风暴**：`ACE-PBC-Game64.dll`（`.qvm0`）启动后 `+170s~+310s` 单核满载并引发超线程同核干扰，第 5 分钟后自愈；**严禁篡改 ACE**，等过前 5 分钟即可。");
             sb.AppendLine("4. **音频 / USB 外设周期断连**：无线耳机 2.4GHz 接收器反复触发 `code:33026/33025` 或 Wwise 移除，同步卡死主线程 180–350 ms。");
-            sb.AppendLine("5. **着色器 (PSO) 缓存残缺与现场编译**：① **只要引擎上报预热总进度 `< 100%`（或缓存失效标记为 true），无论标准日志还是 `-alllog`、无论表外新 PSO 有几个，都必须直接定性为“着色器缓存残缺/丢失”，优先让玩家在游戏设置里重新编译着色器跑到 100%**（因为丢失缓存后官方表内着色器会在进图和后台静默重编，不会刷屏表外新 PSO）；② 若预热已达 100%，则仅在 `-alllog` 实测表外新 PSO 触发红线（老图非首局稳态 ≥ 20 / 尖峰 ≥ 3 次 / 峰值 ≥ 60ms / 占非GC ≥ 15%）时重预热，绿线严禁乱清；③ **N 卡控制面板「着色器缓存大小」务必保持「驱动程序默认值」，不要改为 10GB、无限制或关闭（易引发抽帧）**。");
+            sb.AppendLine("5. **着色器 (PSO) 缓存残缺与现场编译**：① 仅当引擎上报预热总进度 **`< 80%`**（或缓存文件失效且本局未完成重建）时，才直接定性为“着色器缓存残缺”，建议重新编译跑到 100%（`80%–99%` 仅后台收尾，不必惊慌；启动快照 `PSOVersionInvalid/GPUDriverVersionInvalid=true` 若本局已跑到 100% 或已完成全量预编译则视为已自愈）；② `-alllog` 实测中**不要只看表外新 PSO 数量就让玩家清缓存**，仅在真实尖峰 `>= 6` 次、单次 `>= 100ms`、`>= 4` 次且占非GC耗时 `>= 25%`、或关联 `>= 3` 次 Jank 时才建议重预热，绿线/观察区严禁乱清；③ **N 卡控制面板「着色器缓存大小」务必保持「驱动程序默认值」，不要改为 10GB、无限制或关闭（易引发抽帧）**。");
             sb.AppendLine("6. **纹理池与画质底层规律（勿盲目全低或拉满）**：① 极致/极限纹理(`Level 4/9`)在 32GB 卡上也被封顶 900 MB 池，舔包易微卡；② 纹理设「低(`Level 0`)」反而把池子砍成 80–180 MB、网格池锁死 150 MB（8GB+卡勿选低）；**8GB+卡最稳设「高」(680–1000 MB+网格不限)，4–6GB卡设「中」**；③ **「纹理流送」千万别设「低」**（低档是反向优化：会关闭贴花多线程 `r.Decal.ParallelBuildVisible=0`、保底预算压成 230 MB、卸载压成 15 张/帧、时间片 0.3ms），推荐 **「高」或「极高」**（极高档额外开贴花合批且零视野遮挡，极致/极限预算仍封顶 900 MB）；④「纹理过滤」几乎零掉帧，可开高/极高/极致；⑤「场景视野/视距」开到极高/极限会把虚拟纹理池放大 **4x–5x** 且加剧 900 MB 纹理池占用（极限还锁 `LOD 0.2` 吃 CPU），建议「低」或最多「高」；⑥ 阴影+阴影分辨率、体积雾(极限64倍体素)、反射、光追AO、粒子极限均建议全「低」。");
             sb.AppendLine("7. **物理显存爆满 (>90%) / 内存换页**：后台浏览器硬解、录屏或 16GB 物理内存爆满触发 `OnTrimMemory` 强制长 GC。");
             sb.AppendLine("8. **DX12 全屏与 Reflex 误区**：三角洲是 DX12，无边框全屏默认走硬件独立翻转（禁用全屏优化对 DX12 无效；但录屏/叠加层会打断独立翻转）。");

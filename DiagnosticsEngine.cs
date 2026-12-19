@@ -346,7 +346,9 @@ namespace XiaoXiDeltaGC
                 if (sh.OverallProgressPct.HasValue)
                 {
                     progPrefix = string.Format("引擎自检预热进度 {0}%", sh.OverallProgressPct.Value);
-                    if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 2.0)
+                    if (sh.PsoLaunchPrecompileCompleted)
+                        progPrefix += "（本局已完成全量预编译）";
+                    if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 30.0)
                         progPrefix += string.Format("，进图读条现场预编译耗时 {0:F1}s", sh.MapLoadPsoPrecompileSec.Value);
                     if (sh.DxCacheSizeKb.HasValue)
                         progPrefix += string.Format("，DXCache {0:F1} MB", sh.DxCacheSizeKb.Value / 1024.0);

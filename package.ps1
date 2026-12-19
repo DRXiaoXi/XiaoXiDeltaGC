@@ -1,7 +1,7 @@
 param(
     [switch]$SkipMainBuild,
-    [string]$Version = '2.6.1',
-    [string]$SemVer = '2.6.1',
+    [string]$Version = '2.6.2',
+    [string]$SemVer = '2.6.2',
     [string]$GitHubRepo = 'DRXiaoXi/XiaoXiDeltaGC',
     [string]$ServerBaseUrl = 'https://deltaxiaoxi.xin/xiaoxideltagc',
     [string]$ReleaseNotes = ''

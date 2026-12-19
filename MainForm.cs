@@ -106,7 +106,7 @@ namespace XiaoXiDeltaGC
             {
                 var sh = s.ShaderStutter;
                 string progExtra = sh.OverallProgressPct.HasValue ? string.Format("预热进度 `{0}%`", sh.OverallProgressPct.Value) : "预热进度未知";
-                if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 2.0)
+                if (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 30.0)
                     progExtra += string.Format(" | 进图预编译 `{0:F1}s`", sh.MapLoadPsoPrecompileSec.Value);
                 if (!string.IsNullOrEmpty(sh.NvDriverCacheState))
                     progExtra += string.Format(" | NV缓存 `{0}`", sh.NvDriverCacheState);
@@ -647,7 +647,7 @@ namespace XiaoXiDeltaGC
                 _dpiScale = Math.Max(1.0f, g.DpiX / 96.0f);
             }
             AutoScaleMode = AutoScaleMode.None;
-            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v2.6.1";
+            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v2.6.2";
             ClientSize = new Size(S(1200), S(840));
             MinimumSize = new Size(S(960), S(680));
             StartPosition = FormStartPosition.CenterScreen;
@@ -2095,12 +2095,12 @@ namespace XiaoXiDeltaGC
             {
                 Color c5 = sh.Severity == HealthLevel.Severe ? Theme.DangerRed : Theme.WarnAmber;
                 _kpiCards[4].TopAccentColor = c5;
-                _lblKpi5Val.Text = (sh.OverallProgressPct.HasValue && sh.OverallProgressPct.Value < 100)
+                _lblKpi5Val.Text = (sh.OverallProgressPct.HasValue && sh.OverallProgressPct.Value < 80)
                     ? string.Format("预热仅 {0}%", sh.OverallProgressPct.Value)
                     : "缓存已失效";
                 _lblKpi5Val.ForeColor = c5;
                 _pillKpi5.SetStatus("建议重预热", c5);
-                string loadStr = (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 2.0)
+                string loadStr = (sh.MapLoadPsoPrecompileSec.HasValue && sh.MapLoadPsoPrecompileSec.Value >= 30.0)
                     ? string.Format("进图预编:{0:F1}s", sh.MapLoadPsoPrecompileSec.Value)
                     : (sh.DxCacheSizeKb.HasValue ? string.Format("DXCache:{0:F1}MB", sh.DxCacheSizeKb.Value / 1024.0) : "官方表未预热完");
                 string line2 = sh.IsAllLogAvailable
@@ -2124,13 +2124,16 @@ namespace XiaoXiDeltaGC
                 _lblKpi5Sub.Text = string.Format("{0}稳态新PSO:{1}\r\n累计:{2:F0}ms | 峰:{3:F0}ms",
                     progStr, sh.SteadyNewPsoCount, sh.PsoSpikeTotalMs, sh.PsoSpikeMaxMs);
             }
-            else if (sh != null && sh.OverallProgressPct.HasValue && sh.OverallProgressPct.Value >= 100)
+            else if (sh != null && sh.OverallProgressPct.HasValue && sh.OverallProgressPct.Value >= 80)
             {
+                bool isFull = sh.OverallProgressPct.Value >= 100;
                 _kpiCards[4].TopAccentColor = Theme.AccentGreen;
-                _lblKpi5Val.Text = "预热 100%";
+                _lblKpi5Val.Text = string.Format("预热 {0}%", sh.OverallProgressPct.Value);
                 _lblKpi5Val.ForeColor = Theme.AccentGreen;
-                _pillKpi5.SetStatus("标准日志", Theme.AccentCyan);
-                _lblKpi5Sub.Text = "官方预编译表已完成 100%\r\n表外PSO明细需加 -alllog";
+                _pillKpi5.SetStatus(isFull ? "标准日志" : "接近完成", Theme.AccentCyan);
+                _lblKpi5Sub.Text = isFull
+                    ? "官方预编译表已完成 100%\r\n表外PSO明细需加 -alllog"
+                    : "仅剩后台收尾，不影响游玩\r\n表外PSO明细需加 -alllog";
             }
             else
             {
@@ -3110,7 +3113,7 @@ namespace XiaoXiDeltaGC
         private void OnAboutClick(object sender, EventArgs e)
         {
             string msg =
-                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v2.6.1\n\n" +
+                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v2.6.2\n\n" +
                 "【100% 安全与反作弊声明】\n" +
                 "• 纯只读磁盘日志解析：仅以 FileShare.ReadWrite 共享只读方式读取 DeltaForce\\Saved\\Logs 下的 .log / .zip / .7z / .rar。\n" +
                 "• 零进程注入、零 Hook、零内存读写、零驱动加载、零修改游戏文件，完全不触碰 ACE 反作弊。\n\n" +
@@ -3375,7 +3378,7 @@ namespace XiaoXiDeltaGC
                 { "ok", true },
                 { "app", "XiaoXiDeltaGC" },
                 { "nameCn", "晓夕洲GC检测工具" },
-                { "version", "2.6.1" },
+                { "version", "2.6.2" },
                 { "pid", Process.GetCurrentProcess().Id },
                 { "busy", _isBusy },
                 { "statusText", _lblStatus.Text },
