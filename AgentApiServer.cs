@@ -120,7 +120,7 @@ namespace XiaoXiDeltaGC
                 {
                     { "app", "XiaoXiDeltaGC" },
                     { "nameCn", "晓夕洲GC检测工具" },
-                    { "version", "2.6.2" },
+                    { "version", "3.0.0" },
                     { "pid", Process.GetCurrentProcess().Id },
                     { "host", "127.0.0.1" },
                     { "port", Port },
@@ -477,7 +477,7 @@ namespace XiaoXiDeltaGC
                         bool ok = _host.InvokeOnUi(() => _host.SwitchTabByNameOrIndex(tab, idx));
                         if (!ok)
                         {
-                            WriteJson(ns, 400, "Bad Request", new Dictionary<string, object> { { "ok", false }, { "error", "无效页签，可选: gc / fps / jank / memory / hardware 或 0..4" } });
+                            WriteJson(ns, 400, "Bad Request", new Dictionary<string, object> { { "ok", false }, { "error", "无效页签，可选: overview / gc / fps / jank / events / memory / hardware / agent / compare 或 0..6" } });
                             return;
                         }
                         WriteJson(ns, 200, "OK", new Dictionary<string, object> { { "ok", true }, { "status", _host.InvokeOnUi(() => _host.GetUiStatusSnapshot()) } });
@@ -551,7 +551,7 @@ namespace XiaoXiDeltaGC
             return new Dictionary<string, object>
             {
                 { "app", "XiaoXiDeltaGC (晓夕洲GC检测工具)" },
-                { "version", "2.6.2" },
+                { "version", "3.0.0" },
                 { "baseUrl", BaseUrl },
                 { "discoveryFile", DiscoveryFilePath },
                 { "auth", "none (127.0.0.1 loopback only)" },
@@ -567,7 +567,7 @@ namespace XiaoXiDeltaGC
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/scan" }, { "body", "{ \"wait\": true }" }, { "desc", "触发自动扫描本机三角洲 Saved\\Logs 并加载" } },
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/load" }, { "body", "{ \"path\": \"...\", \"wait\": true }" }, { "desc", "遥控加载指定 .log / .zip / .7z / .rar / 文件夹" } },
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/session/select" }, { "body", "{ \"index\": 0 } 或 { \"name\": \"DeltaForce.log\" }" }, { "desc", "切换当前展示的日志会话" } },
-                        new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/tab" }, { "body", "{ \"tab\": \"gc|fps|jank|memory|hardware|agent\" }" }, { "desc", "切换主界面当前页签（含第 6 页签 AI 协同排障）" } },
+                        new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/tab" }, { "body", "{ \"tab\": \"overview|gc|fps|jank|events|memory|hardware|agent|compare\" }" }, { "desc", "切换主界面导航及对应子视图（完全兼容旧版 0..5 与 gc/fps/jank/memory/hardware/agent）" } },
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/filter" }, { "body", "{ \"gcFilter\": \"game30s|gameAll|all\", \"combatJankOnly\": true }" }, { "desc", "切换 GC 曲线筛选或 Jank 实战筛选" } },
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/live" }, { "body", "{ \"action\": \"start|stop\", \"path\": \"可选DeltaForce.log路径\" }" }, { "desc", "开启或停止只读实时监听" } },
                         new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/hud" }, { "body", "{ \"visible\": true, \"clickThrough\": false, \"opacity\": 0.85 }" }, { "desc", "控制轻量置顶浮窗显示、穿透与透明度" } },

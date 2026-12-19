@@ -83,7 +83,7 @@ namespace XiaoXiDeltaGC
             g.Clear(Theme.BgDark);
 
             var cardRect = new Rectangle(bounds.X, bounds.Y, Math.Max(2, bounds.Width - 1), Math.Max(2, bounds.Height - 1));
-            using (var path = Theme.CreateRoundRect(cardRect, 8))
+            using (var path = Theme.CreateRoundRect(cardRect, 10))
             using (var bgBr = new SolidBrush(Theme.CardBg))
             using (var pen = new Pen(Theme.CardBorder, 1f))
             {
@@ -339,7 +339,7 @@ namespace XiaoXiDeltaGC
             g.Clear(Theme.BgDark);
 
             var cardRect = new Rectangle(bounds.X, bounds.Y, Math.Max(2, bounds.Width - 1), Math.Max(2, bounds.Height - 1));
-            using (var path = Theme.CreateRoundRect(cardRect, 8))
+            using (var path = Theme.CreateRoundRect(cardRect, 10))
             using (var bgBr = new SolidBrush(Theme.CardBg))
             using (var pen = new Pen(Theme.CardBorder, 1f))
             {

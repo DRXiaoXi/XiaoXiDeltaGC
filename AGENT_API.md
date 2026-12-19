@@ -1,6 +1,6 @@
-# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v2.5) — Agent 本地控制接口文档
+# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.0) — Agent 本地控制接口文档
 
-> **安全边界**：本接口仅绑定本机回环地址 `127.0.0.1`（局域网与公网均不可访问），默认免令牌直连，不触碰游戏进程与 ACE 反作弊。可通过软件底栏 **`API:19731 ●`** 按钮随时一键启停，或通过启动参数 `--no-api` 关闭。
+> **安全边界**：本接口仅绑定本机回环地址 `127.0.0.1`（局域网与公网均不可访问），默认免令牌直连，不触碰游戏进程与 ACE 反作弊。可通过软件左下角 **`更多与工具 ▾ → 本机 Agent API`** 随时一键启停，或通过启动参数 `--no-api` 关闭。
 
 ---
 
@@ -53,7 +53,7 @@
 | `POST /api/v1/scan` | `{ "wait": true, "timeoutSec": 120 }` | 触发自动扫描本机三角洲 `Saved\Logs` 目录并加载 |
 | `POST /api/v1/load` | `{ "path": "C:\\Users\\...\\Logs.7z", "wait": true, "timeoutSec": 180 }` | 遥控加载指定 `.log` / `.zip` / `.7z` / `.rar` / 文件夹（支持中文路径，默认阻塞等待解析完成后返回全部会话摘要） |
 | `POST /api/v1/session/select` | `{ "index": 0 }` 或 `{ "name": "DeltaForce.log" }` | 切换当前展示的日志会话（支持精确序号或文件名模糊匹配） |
-| `POST /api/v1/tab` | `{ "tab": "gc\|fps\|jank\|memory\|hardware\|agent" }` 或 `{ "index": 5 }` | 切换主界面 6 大体检页签（`agent` 为内置 AI 协同排障页签） |
+| `POST /api/v1/tab` | `{ "tab": "overview\|gc\|fps\|jank\|events\|memory\|hardware\|agent\|compare" }` 或 `{ "index": 0..6 }` | 切换主界面导航及对应子视图（100% 向后兼容旧版 `0..5` 与 `gc/fps/jank/memory/hardware/agent`） |
 | `POST /api/v1/filter` | `{ "gcFilter": "game30s\|gameAll\|all", "combatJankOnly": true }` | 切换 GC 时间线口径或 Jank/微卡顿的实战过滤开关 |
 | `POST /api/v1/live` | `{ "action": "start\|stop", "path": "可选 DeltaForce.log 路径" }` | 开启或停止纯只读实时日志监听（省略 `path` 时自动定位本机最新 `DeltaForce.log`） |
 | `POST /api/v1/hud` | `{ "visible": true, "clickThrough": false, "opacity": 0.85 }` | 遥控置顶迷你浮窗的显示/隐藏、鼠标穿透与透明度（`0.35`–`1.0`） |

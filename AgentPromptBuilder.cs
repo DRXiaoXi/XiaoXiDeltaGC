@@ -152,7 +152,7 @@ namespace XiaoXiDeltaGC
 
             sb.AppendLine(string.Format("# 《三角洲行动》卡顿联合排障任务单 — {0}", info.Title));
             sb.AppendLine();
-            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v2.6)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
+            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.0)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
             sb.AppendLine("请严格按以下事实数据、排查剧本与安全红线执行，不要凭经验猜谜。");
             sb.AppendLine();
 
@@ -197,7 +197,7 @@ namespace XiaoXiDeltaGC
 
         private static void AppendSessionSnapshot(StringBuilder sb, SessionResult s, bool includeVerboseDetails)
         {
-            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v2.6）");
+            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v3.0）");
             if (s == null)
             {
                 sb.AppendLine("- 当前尚未加载日志会话。请先通过 `POST /api/v1/scan` 自动扫描本机三角洲日志目录，或让用户拖入 `.log / .zip / .7z / .rar` 后再读取 `/api/v1/session/current`。");
@@ -401,7 +401,7 @@ namespace XiaoXiDeltaGC
                     break;
 
                 case AgentPromptScenario.WebChat:
-                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v2.6` 完整体检数据与 Top 卡顿事件：");
+                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v3.0` 完整体检数据与 Top 卡顿事件：");
                     sb.AppendLine("1. 用大白话排出 **前 1–3 个最可能的真实卡顿原因**（清楚说明哪些是日志实测看到的、哪些是推测，未采集的项目不要瞎猜）；");
                     sb.AppendLine("2. 逐条给出**玩家自己 3 分钟内就能完成的安全排查与验证步骤**（写清游戏里点哪里、怎么改）；");
                     sb.AppendLine("3. 若当前为标准日志且需要更深数据，简要说明可临时加 `-alllog -LOCALLOGTIMES` 打 1 局后导入复测（测完再删）。");

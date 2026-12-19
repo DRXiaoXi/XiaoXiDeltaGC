@@ -16,6 +16,7 @@ namespace XiaoXiDeltaGC
         private int _hoverIndex = -1;
         private Point _mousePos = Point.Empty;
         private readonly List<PointF> _screenPoints = new List<PointF>();
+        public bool SimpleMode { get; set; }
 
         public GcChartControl()
         {
@@ -106,7 +107,7 @@ namespace XiaoXiDeltaGC
             g.Clear(Theme.BgDark);
 
             var cardRect = new Rectangle(bounds.X, bounds.Y, Math.Max(2, bounds.Width - 1), Math.Max(2, bounds.Height - 1));
-            using (var path = Theme.CreateRoundRect(cardRect, 8))
+            using (var path = Theme.CreateRoundRect(cardRect, 10))
             using (var bgBr = new SolidBrush(Theme.CardBg))
             using (var borderPen = new Pen(Theme.CardBorder, 1f))
             {
@@ -136,7 +137,7 @@ namespace XiaoXiDeltaGC
                 using (var emptyBrush = new SolidBrush(Theme.TextSecondary))
                 using (var sf = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
                 {
-                    g.DrawString("当前筛选条件下暂无 GC 事件（可切换上方“全部事件”或载入含实战对局的日志）", Font, emptyBrush, plot, sf);
+                    g.DrawString("当前筛选条件下暂无 GC 事件（可切换上方「全部对局 GC」或「全部含大厅」，或载入含更长实战对局的日志）", Font, emptyBrush, plot, sf);
                 }
                 return;
             }
@@ -166,12 +167,12 @@ namespace XiaoXiDeltaGC
             var usedLabelYs = new List<float>();
             if (_stats != null)
             {
-                DrawRefLine(g, plot, yMax, _stats.P50, Theme.AccentGreen, string.Format("P50 {0:F1}", _stats.P50), true, usedLabelYs);
+                DrawRefLine(g, plot, yMax, _stats.P50, Theme.AccentGreen, string.Format(SimpleMode ? "常见 {0:F1}" : "P50 {0:F1}", _stats.P50), true, usedLabelYs);
                 DrawRefLine(g, plot, yMax, _stats.P90, Theme.WarnAmber, string.Format("P90 {0:F1}", _stats.P90), true, usedLabelYs);
             }
-            DrawRefLine(g, plot, yMax, 16.7, Color.FromArgb(130, 56, 189, 248), "16.7ms", false, usedLabelYs);
+            DrawRefLine(g, plot, yMax, 16.7, Color.FromArgb(130, 56, 189, 248), SimpleMode ? "60帧线" : "16.7ms", false, usedLabelYs);
             if (yMax >= 26.0)
-                DrawRefLine(g, plot, yMax, 25.0, Color.FromArgb(130, 239, 68, 68), "25ms", false, usedLabelYs);
+                DrawRefLine(g, plot, yMax, 25.0, Color.FromArgb(130, 239, 68, 68), SimpleMode ? "明显卡顿" : "25ms", false, usedLabelYs);
 
             // Compute screen points
             var pts = new PointF[_events.Count];

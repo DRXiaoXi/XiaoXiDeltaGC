@@ -11,6 +11,7 @@ $out = Join-Path $dir "XiaoXiDeltaGC.exe"
 $sources = @(
     "Models.cs",
     "UiKit.cs",
+    "UiSummaryBuilder.cs",
     "LogDiscovery.cs",
     "GcLogParser.cs",
     "PeriodicStutterAnalyzer.cs",
@@ -19,6 +20,10 @@ $sources = @(
     "LiveLogTailer.cs",
     "GcChartControl.cs",
     "TelemetryCharts.cs",
+    "OverviewView.cs",
+    "StutterView.cs",
+    "MetricsView.cs",
+    "SystemAiView.cs",
     "FloatingHudForm.cs",
     "AppUpdater.cs",
     "AgentApiServer.cs",

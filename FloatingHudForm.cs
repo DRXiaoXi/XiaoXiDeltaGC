@@ -161,7 +161,7 @@ namespace XiaoXiDeltaGC
             }
 
             string header = _isLive
-                ? (_gameRunning ? "晓夕洲GC · 实时监测 (无边框可见)" : "晓夕洲GC · 监听中 (等待游戏)")
+                ? (_gameRunning ? "晓夕洲GC · 实时监测中" : "晓夕洲GC · 等待游戏启动")
                 : "晓夕洲GC · 离线快照 (双击回主窗)";
             if (_clickThrough) header += " [穿透]";
 
@@ -241,7 +241,7 @@ namespace XiaoXiDeltaGC
 
             // Right bottom: Mini 16-bar sparkline (rounded)
             Rectangle sparkRect = new Rectangle(S(104), S(66), Width - S(114), S(34));
-            using (var spath = Theme.CreateRoundRect(sparkRect, S(5)))
+            using (var spath = Theme.CreateRoundRect(sparkRect, S(6)))
             using (var bgBr = new SolidBrush(Theme.BgDark))
             using (var spen = new Pen(Theme.CardBorder, 1f))
             {
