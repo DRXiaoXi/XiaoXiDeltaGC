@@ -58,6 +58,13 @@ namespace XiaoXiDeltaGC
 
         private static readonly byte[] ResStreamingNeedle = Encoding.ASCII.GetBytes("LogResStreaming:");
         private static readonly byte[] StreamThrottleNeedle = Encoding.ASCII.GetBytes("LogStreaming: Throttling on");
+        private static readonly byte[] LogCullTagPlainNeedle = Encoding.ASCII.GetBytes("------LogCullTag------");
+        private static readonly byte[] LogCullTagXorNeedle = new byte[]
+        {
+            (byte)'q', (byte)'q', (byte)'q', (byte)'q', (byte)'q', (byte)'q',
+            0x10, 0x33, 0x3B, 0x1F, 0x29, 0x30, 0x30, 0x08, 0x3D, 0x3B,
+            (byte)'q', (byte)'q', (byte)'q', (byte)'q', (byte)'q', (byte)'q'
+        };
         private static readonly byte[] TexPostLoadNeedle = Encoding.ASCII.GetBytes("Texture PostLoad");
         private static readonly byte[] AudioMediaPrepNeedle = Encoding.ASCII.GetBytes("OnMediaMemoryPrepared");
         private static readonly byte[] WidgetCreateNeedle = Encoding.ASCII.GetBytes("UserWidgetCreateInstance");
@@ -160,6 +167,20 @@ namespace XiaoXiDeltaGC
         private int? _curAliveObjs;
         private DateTime? _lastTrimMemoryTs;
         private DateTime? _mapPsoBeginTs;
+
+        // Pending GC cycle tracker (recovers GC events whose closing CollectGarbageInternal line was culled by LogCullTag)
+        private bool _gcPending;
+        private string _gcPendingTsText;
+        private DateTime? _gcPendingTsVal;
+        private int _gcPendingStartMs;
+        private int _gcPendingFrame = -1;
+        private string _gcPendingRawStage;
+        private StageCategory _gcPendingCategory = StageCategory.Startup;
+        private string _gcPendingMap;
+        private string _gcPendingStreamCfg;
+        private DateTime? _gcPendingLastSameFrameTs;
+        private bool _gcPendingSawMarker;
+        private double _gcPendingLuaAroMs;
 
         // Zero-cost streaming FPS accumulator (2.0s buckets)
         private DateTime? _fpsPrevTs;
@@ -325,6 +346,7 @@ namespace XiaoXiDeltaGC
                 Result.Meta.ResStreamingCount += CountNeedleOccurrences(work, processLen, ResStreamingNeedle);
             }
             Result.Meta.StreamThrottleCount += CountNeedleOccurrences(work, processLen, StreamThrottleNeedle);
+            Result.Meta.LogFullOverflowCount += CountNeedleOccurrences(work, processLen, _isXor ? LogCullTagXorNeedle : LogCullTagPlainNeedle);
 
             ScanMatchedLinesAndFps(work, processLen);
             _ftStartOffset = -1;
@@ -345,6 +367,7 @@ namespace XiaoXiDeltaGC
                 ProcessLine(line);
                 _carry = new byte[0];
             }
+            FlushPendingCulledGc(null);
             FlushFpsBucket();
             Result.Meta.RawBytes = Math.Max(Result.Meta.RawBytes, _bytesFed);
         }
@@ -680,28 +703,42 @@ namespace XiaoXiDeltaGC
             int wallMs = tsMs - _ftStartMs;
             if (wallMs < -43200000) wallMs += 86400000;
 
-            if (df == 1 && wallMs >= 0 && wallMs < 5000)
+            // Flush any pending GC cycle whose closing CollectGarbageInternal summary was culled by LogCullTag
+            if (_gcPending && _gcPendingFrame == _ftFrame)
             {
-                bool inBg5Fps = IsInBg5FpsMs(_ftStartMs) || IsInBg5FpsMs(tsMs);
-                int relMs = _ftStartMs - _ftGameStartMs;
-                if (relMs < -43200000) relMs += 86400000;
-                bool isWarmup = relMs < 25000;
+                int endMs = (df == 1 && wallMs >= 0 && wallMs < 5000) ? tsMs : _ftLastMs;
+                int gcEst = endMs - _gcPendingStartMs;
+                if (gcEst < -43200000) gcEst += 86400000;
+                if (gcEst < 0) gcEst = 0;
+                double est = Math.Max((double)gcEst, _gcPendingLuaAroMs);
+                FlushPendingCulledGc(est);
+            }
 
+            bool inBg5Fps = IsInBg5FpsMs(_ftStartMs) || IsInBg5FpsMs(tsMs);
+            int relMs = _ftStartMs - _ftGameStartMs;
+            if (relMs < -43200000) relMs += 86400000;
+            bool isWarmup = relMs < 25000;
+
+            if (df == 1 && wallMs >= 0 && wallMs < 30000)
+            {
                 if (!inBg5Fps)
                 {
-                    if (!isWarmup) Result.GameDf1TotalCount++;
+                    if (wallMs < 5000 && !isWarmup) Result.GameDf1TotalCount++;
 
                     if (Result.Meta.AllLogEnabled)
                     {
-                        int bin = wallMs < 512 ? wallMs : 511;
-                        Result.GameFrameHistogram[bin]++;
-                        Result.GameFrameTotalCount++;
-                        if (!Result.GameFrameMaxMs.HasValue || wallMs > Result.GameFrameMaxMs.Value)
-                            Result.GameFrameMaxMs = wallMs;
+                        if (wallMs < 5000)
+                        {
+                            int bin = wallMs < 512 ? wallMs : 511;
+                            Result.GameFrameHistogram[bin]++;
+                            Result.GameFrameTotalCount++;
+                            if (!Result.GameFrameMaxMs.HasValue || wallMs > Result.GameFrameMaxMs.Value)
+                                Result.GameFrameMaxMs = wallMs;
+                        }
 
                         if (wallMs >= 25)
                         {
-                            EmitFrameSpike(work, ls, wallMs);
+                            EmitFrameSpike(work, ls, wallMs, false);
                         }
                     }
 
@@ -735,6 +772,16 @@ namespace XiaoXiDeltaGC
                     }
                 }
             }
+            else if (df > 1 && df <= 10 && Result.Meta.AllLogEnabled && !inBg5Fps)
+            {
+                // Recover heavy intra-frame stalls when 1+ subsequent frame headers were dropped by log culling
+                int intraMs = _ftLastMs - _ftStartMs;
+                if (intraMs < -43200000) intraMs += 86400000;
+                if (intraMs >= 25 && intraMs < 15000)
+                {
+                    EmitFrameSpike(work, ls, intraMs, true);
+                }
+            }
 
             // Feed FPS sampler periodically (~200ms) during Game stage
             int fpsGap = tsMs - _ftLastFpsFeedMs;
@@ -756,13 +803,13 @@ namespace XiaoXiDeltaGC
             ClearCurrentFrameFlags();
         }
 
-        private void EmitFrameSpike(byte[] work, int curLs, int wallMs)
+        private void EmitFrameSpike(byte[] work, int curLs, int wallMs, bool isGapLowerBound)
         {
             int gtMs = _ftLastMs - _ftStartMs;
             if (gtMs < -43200000) gtMs += 86400000;
             if (gtMs < 0) gtMs = 0;
             if (gtMs > wallMs) gtMs = wallMs;
-            int waitMs = wallMs - gtMs;
+            int waitMs = isGapLowerBound ? 0 : (wallMs - gtMs);
 
             int relMs = _ftStartMs - _ftGameStartMs;
             if (relMs < -43200000) relMs += 86400000;
@@ -844,6 +891,8 @@ namespace XiaoXiDeltaGC
             DateTime dt = MakeDateTime(_ftYear, _ftMonth, _ftDay, _ftStartMs);
             string tsText = FormatTimestamp(_ftYear, _ftMonth, _ftDay, _ftStartMs);
 
+            if (isGapLowerBound) parts.Add("跨帧跳号下界");
+
             Result.FrameSpikes.Add(new FrameSpikeEvent
             {
                 TimestampText = tsText,
@@ -854,6 +903,7 @@ namespace XiaoXiDeltaGC
                 WaitMs = waitMs,
                 RelGameSeconds = Math.Round(relSec, 2),
                 IsStartupWarmup = isWarmup,
+                IsGapLowerBound = isGapLowerBound,
                 Category = StageCategory.Game,
                 DisplayStage = StageHelper.FormatStage(StageCategory.Game, _curMap, _streamCfg),
                 CulpritKey = culpritKey,
@@ -1671,12 +1721,32 @@ namespace XiaoXiDeltaGC
             {
                 if (line.IndexOf("Collecting garbage", StringComparison.Ordinal) >= 0)
                 {
+                    FlushPendingCulledGc(null);
                     ResetCurGcCycle();
+                    _gcPending = true;
+                    _gcPendingTsText = tsText ?? "";
+                    _gcPendingTsVal = tsVal;
+                    _gcPendingStartMs = tsVal.HasValue
+                        ? (tsVal.Value.Hour * 3600000 + tsVal.Value.Minute * 60000 + tsVal.Value.Second * 1000 + tsVal.Value.Millisecond)
+                        : _ftStartMs;
+                    _gcPendingFrame = frame;
+                    _gcPendingRawStage = _rawStage;
+                    _gcPendingCategory = _stageCategory;
+                    _gcPendingMap = _curMap;
+                    _gcPendingStreamCfg = _streamCfg;
+                    _gcPendingLastSameFrameTs = tsVal;
+                    _gcPendingSawMarker = false;
+                    _gcPendingLuaAroMs = 0.0;
                     if (_ftActive) _ftHasGc = true;
                     _lwHasGc = true;
                 }
                 else if (line.IndexOf("MarkObjectsAsUnreachable", StringComparison.Ordinal) >= 0 && line.IndexOf("NumThreads", StringComparison.Ordinal) >= 0)
                 {
+                    if (_gcPending)
+                    {
+                        _gcPendingSawMarker = true;
+                        if (frame == _gcPendingFrame && tsVal.HasValue) _gcPendingLastSameFrameTs = tsVal;
+                    }
                     var mm = ReLgMarkInfo.Match(line);
                     if (mm.Success)
                     {
@@ -1688,11 +1758,26 @@ namespace XiaoXiDeltaGC
                 }
                 else if (line.IndexOf("for Mark Phase", StringComparison.Ordinal) >= 0)
                 {
+                    if (_gcPending)
+                    {
+                        _gcPendingSawMarker = true;
+                        if (frame == _gcPendingFrame && tsVal.HasValue) _gcPendingLastSameFrameTs = tsVal;
+                    }
                     var mm = ReLgMarkMs.Match(line);
                     if (mm.Success)
                     {
                         _curMarkMs = ParseDouble(mm.Groups[1].Value);
                         if (string.IsNullOrEmpty(Result.Meta.CommandLine)) Result.Meta.AllLogEnabled = true;
+                    }
+                }
+                else if (line.IndexOf("incrementally unhashing", StringComparison.Ordinal) >= 0
+                    || line.IndexOf("GC purged ", StringComparison.Ordinal) >= 0)
+                {
+                    if (_gcPending)
+                    {
+                        _gcPendingSawMarker = true;
+                        if (frame != _gcPendingFrame || (tsVal.HasValue && _gcPendingTsVal.HasValue && (tsVal.Value - _gcPendingTsVal.Value).TotalSeconds >= 0.5))
+                            FlushPendingCulledGc(null);
                     }
                 }
                 else if (line.IndexOf("for Reachability Analysis", StringComparison.Ordinal) >= 0)
@@ -1764,6 +1849,13 @@ namespace XiaoXiDeltaGC
                     }
                     else
                     {
+                        if (_gcPending && key.Equals("LuaStateAddReferencedObjects", StringComparison.Ordinal)
+                            && (frame == _gcPendingFrame || (tsVal.HasValue && _gcPendingTsVal.HasValue && Math.Abs((tsVal.Value - _gcPendingTsVal.Value).TotalSeconds) < 0.25)))
+                        {
+                            _gcPendingSawMarker = true;
+                            if (ms > _gcPendingLuaAroMs) _gcPendingLuaAroMs = ms;
+                            if (frame == _gcPendingFrame && tsVal.HasValue) _gcPendingLastSameFrameTs = tsVal;
+                        }
                         if (_ftActive && ms > _ftHeavyMs)
                         {
                             _ftHeavyKey = key;
@@ -1785,18 +1877,79 @@ namespace XiaoXiDeltaGC
             }
         }
 
+        private void FlushPendingCulledGc(double? overrideEstMs)
+        {
+            if (!_gcPending) return;
+            _gcPending = false;
+            if (!_gcPendingSawMarker) return;
+
+            double estMs = 0.0;
+            if (overrideEstMs.HasValue && overrideEstMs.Value > 0.0)
+            {
+                estMs = overrideEstMs.Value;
+            }
+            else
+            {
+                if (_gcPendingLastSameFrameTs.HasValue && _gcPendingTsVal.HasValue)
+                {
+                    double span = (_gcPendingLastSameFrameTs.Value - _gcPendingTsVal.Value).TotalMilliseconds;
+                    if (span > estMs) estMs = span;
+                }
+                if (_gcPendingLuaAroMs > estMs) estMs = _gcPendingLuaAroMs;
+            }
+
+            if (estMs < 1.0 || estMs >= 5000.0) return;
+
+            if (Result.GcEvents.Count > 0)
+            {
+                var prev = Result.GcEvents[Result.GcEvents.Count - 1];
+                if (prev.Frame == _gcPendingFrame && prev.Timestamp.HasValue && _gcPendingTsVal.HasValue
+                    && Math.Abs((_gcPendingTsVal.Value - prev.Timestamp.Value).TotalSeconds) < 0.25)
+                {
+                    return;
+                }
+            }
+
+            bool forcedTrim = false;
+            if (_lastTrimMemoryTs.HasValue && _gcPendingTsVal.HasValue)
+            {
+                double gap = (_gcPendingTsVal.Value - _lastTrimMemoryTs.Value).TotalSeconds;
+                if (gap >= -0.05 && gap <= 0.20) forcedTrim = true;
+            }
+
+            var ev = new GcEvent
+            {
+                TimestampText = _gcPendingTsText ?? "",
+                Timestamp = _gcPendingTsVal,
+                Frame = _gcPendingFrame,
+                RawStage = _gcPendingRawStage,
+                Category = _gcPendingCategory,
+                MapName = _gcPendingMap,
+                StreamConfig = _gcPendingStreamCfg,
+                TotalMs = Math.Round(estMs, 2),
+                IsForcedTrimMemory = forcedTrim,
+                IsEstimatedFromCull = true
+            };
+            ApplyCurSubPhases(ev);
+            Result.GcEvents.Add(ev);
+            ResetCurGcCycle();
+        }
+
         private void RecordGcEvent(string tsText, DateTime? tsVal, int frame, double totalMs, bool fromLogGarbage)
         {
+            _gcPending = false;
             if (Result.GcEvents.Count > 0)
             {
                 var prev = Result.GcEvents[Result.GcEvents.Count - 1];
                 if (prev.Frame == frame && prev.Timestamp.HasValue && tsVal.HasValue
                     && Math.Abs((tsVal.Value - prev.Timestamp.Value).TotalSeconds) < 0.25)
                 {
-                    if (fromLogGarbage)
+                    if (fromLogGarbage || prev.IsEstimatedFromCull)
                     {
-                        prev.LgMs = totalMs;
+                        if (fromLogGarbage) prev.LgMs = totalMs;
+                        else prev.HtmMs = totalMs;
                         prev.TotalMs = totalMs;
+                        prev.IsEstimatedFromCull = false;
                         ApplyCurSubPhases(prev);
                     }
                     else

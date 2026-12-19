@@ -1,4 +1,4 @@
-# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.1.1)
+# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.1.2)
 
 > **开源协议**：原创代码以 **[GPL-3.0-only](LICENSE)** 发布｜**官网下载**：https://deltaxiaoxi.xin/gc/ ｜**Releases**：https://github.com/DRXiaoXi/XiaoXiDeltaGC/releases/latest
 

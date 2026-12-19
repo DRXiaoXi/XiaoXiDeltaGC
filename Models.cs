@@ -57,6 +57,7 @@ namespace XiaoXiDeltaGC
         public double? DeltaSeconds;
         public bool IsPeriodic30s;
         public bool IsForcedTrimMemory;
+        public bool IsEstimatedFromCull;
 
         public double? OtherPrePostMs
         {
@@ -83,6 +84,7 @@ namespace XiaoXiDeltaGC
                 else if (Category == StageCategory.Game && IsPeriodic30s) notes.Add("30s周期");
                 else if (Category == StageCategory.Game && DeltaSeconds.HasValue && DeltaSeconds.Value > 55.0)
                     notes.Add("周期(前次日志可能被缓冲丢弃)");
+                if (IsEstimatedFromCull) notes.Add("日志裁切估算");
                 return string.Join("; ", notes);
             }
         }
@@ -444,6 +446,7 @@ namespace XiaoXiDeltaGC
         public double WaitMs;
         public double RelGameSeconds;
         public bool IsStartupWarmup;
+        public bool IsGapLowerBound;
         public StageCategory Category;
         public string DisplayStage;
         public string CulpritKey;      // PsoCompileSpike / UiCaptureSpike / StreamRtSpike / GcFrameSpike / RenderWaitSpike

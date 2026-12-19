@@ -442,9 +442,15 @@ namespace XiaoXiDeltaGC
             var m = s.Meta;
             var sh = s.ShaderStutter;
 
+            bool combatOnly = _chkCombatOnly.Checked;
+            var janks = combatOnly ? s.JankEvents.Where(j => j.IsCombatRealJank).ToList() : s.JankEvents;
+            var spikes = combatOnly ? s.FrameSpikes.Where(f => !f.IsStartupWarmup).ToList() : s.FrameSpikes;
+            int gcSpikeRows = spikes.Count(f => string.Equals(f.CulpritKey, "GcFrameSpike", StringComparison.Ordinal));
+            int nonGcSpikeRows = spikes.Count - gcSpikeRows;
+
             if (m.AudioDisconnectCount > 0)
             {
-                _lblEventsBanner.Text = string.Format("外设断连 {0} 次 / 重连 {1} 次", m.AudioDisconnectCount, m.AudioReconnectCount);
+                _lblEventsBanner.Text = string.Format("外设断连 {0} 次 / 重连 {1} 次（共 {2} 条明细）", m.AudioDisconnectCount, m.AudioReconnectCount, janks.Count + spikes.Count);
                 _lblEventsBanner.ForeColor = Theme.DangerRed;
             }
             else
@@ -453,15 +459,14 @@ namespace XiaoXiDeltaGC
                     ? " · 标准日志（加 -alllog -LOCALLOGTIMES 可解锁逐帧微卡顿）"
                     : "";
                 string bgNote = m.BackgroundAltTabJankCount > 0 ? string.Format(" · 已过滤切屏5FPS {0}次", m.BackgroundAltTabJankCount) : "";
-                _lblEventsBanner.Text = string.Format("实战大卡顿 {0} 次 · 逐帧微卡顿 {1} 帧{2}{3}",
-                    s.CombatRealJankCount, s.SteadyNonGcFrameSpikeCount, bgNote, extra);
+                _lblEventsBanner.Text = (gcSpikeRows > 0)
+                    ? string.Format("大卡顿 {0} 次 · 非GC微卡 {1} 帧 · GC卡帧 {2} 帧（共 {3} 条）{4}{5}",
+                        janks.Count, nonGcSpikeRows, gcSpikeRows, janks.Count + spikes.Count, bgNote, extra)
+                    : string.Format("大卡顿 {0} 次 · 逐帧微卡顿 {1} 帧（共 {2} 条）{3}{4}",
+                        janks.Count, spikes.Count, janks.Count + spikes.Count, bgNote, extra);
                 bool hasAlert = s.CombatRealJankCount > 0 || s.SteadyNonGcFrameSpikeCount >= 5 || (sh != null && sh.Verdict == ShaderPrewarmVerdict.RecommendRePrewarm);
                 _lblEventsBanner.ForeColor = hasAlert ? Theme.WarnAmber : Theme.AccentGreen;
             }
-
-            bool combatOnly = _chkCombatOnly.Checked;
-            var janks = combatOnly ? s.JankEvents.Where(j => j.IsCombatRealJank).ToList() : s.JankEvents;
-            var spikes = combatOnly ? s.FrameSpikes.Where(f => !f.IsStartupWarmup).ToList() : s.FrameSpikes;
 
             _lvJanks.BeginUpdate();
             _lvJanks.Items.Clear();
@@ -500,7 +505,7 @@ namespace XiaoXiDeltaGC
                 if (string.Equals(fs.CulpritKey, "PsoCompileSpike", StringComparison.Ordinal)) cSub.ForeColor = Theme.WarnAmber;
                 else if (string.Equals(fs.CulpritKey, "GcFrameSpike", StringComparison.Ordinal)) cSub.ForeColor = Theme.TextSecondary;
                 else cSub.ForeColor = Theme.AccentCyan;
-                item.SubItems.Add(fs.IsStartupWarmup ? "[开局热身]" : "[微卡顿]");
+                item.SubItems.Add(fs.IsStartupWarmup ? "[开局热身]" : (fs.IsGapLowerBound ? "[跨帧跳号下界]" : "[微卡顿]"));
                 _lvJanks.Items.Add(item);
             }
             _lvJanks.EndUpdate();
