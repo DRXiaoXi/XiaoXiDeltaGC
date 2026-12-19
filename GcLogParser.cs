@@ -190,7 +190,7 @@ namespace XiaoXiDeltaGC
         private string _ftHeavyKey;
         private double _ftHeavyMs;
 
-        // v2.4 Lightweight early-window (55s..455s) df==1 stall tracker for ACE-PBC 3-5 min storm detection (Lobby & Game)
+        // Lightweight early-session (55s..900s) df==1 stall tracker for time-agnostic burst cluster detection (Lobby & Game)
         private int _lwFrame = -1;
         private int _lwStartMs = -1;
         private int _lwLastMs = -1;
@@ -609,7 +609,7 @@ namespace XiaoXiDeltaGC
             if (df == 1 && wallMs >= 18 && wallMs < 200 && !_lwHasGc && !IsInBg5FpsMs(_lwStartMs) && !IsInBg5FpsMs(tsMs))
             {
                 bool pastStageWarmup = (relSec - _lwStageChangeSec) >= 15.0;
-                if (relSec >= 55.0 && relSec <= 455.0 && pastStageWarmup && Result.LaunchWindowStalls.Count < 8000)
+                if (relSec >= 55.0 && relSec <= 900.0 && pastStageWarmup && Result.LaunchWindowStalls.Count < 8000)
                 {
                     Result.LaunchWindowStalls.Add(new LaunchWindowStall
                     {

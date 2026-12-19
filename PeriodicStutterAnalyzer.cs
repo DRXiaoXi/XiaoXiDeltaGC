@@ -113,16 +113,16 @@ namespace XiaoXiDeltaGC
             // Channel 4: Non-GC combat HeavyTask periodicity (per TaskKey, excluding GC-coupled tasks)
             AnalyzeHeavyTaskChannels(session, rep, gcSecs, trackedSec);
 
-            // Channel 5 (v2.4): ACE-PBC 3-5 min post-launch storm fingerprint
+            // Channel 5: Dynamic non-GC/non-PSO burst cluster (time-agnostic, no fixed 3-5 min assumption)
             if (session.AcePbcStorm != null && session.AcePbcStorm.Detected)
             {
                 var st = session.AcePbcStorm;
                 rep.Patterns.Add(new PeriodicStutterPattern
                 {
                     Kind = "AcePbcLaunchStorm",
-                    NameCn = string.Format("启动第 3–5 分钟冷启动风暴 (+{0:F0}s~+{1:F0}s)", st.FirstStormRelSec, st.LastStormRelSec),
+                    NameCn = string.Format("后台突发卡顿簇 (+{0:F0}s~+{1:F0}s)", st.FirstStormRelSec, st.LastStormRelSec),
                     Severity = st.Severity,
-                    Scope = "启动前5分钟",
+                    Scope = "实测窗口",
                     PeriodSeconds = null,
                     RawEventCount = st.StormStallCount,
                     ClusterCount = st.StormStallCount,
@@ -137,8 +137,8 @@ namespace XiaoXiDeltaGC
                     MedianDurationMs = 0.0,
                     MaxDurationMs = st.StormPeakMs,
                     Summary = st.Summary,
-                    LikelyCause = "WPR/ETW 实证高概率指向腾讯 ACE 客户端模块 ACE-PBC-Game64.dll（.qvm0 虚拟化保护区段内的 LightGBM 行为检测/扫描）在启动后第 3–5 分钟单核满载运行，开超线程时易与游戏渲染线程/驱动共享物理核流水线。",
-                    Suggestion = "① 严禁删改/挂起/限核 ACE 文件或进程（封号高危）；② 开游戏后在大厅等过启动第 5 分钟再进排位；③ Win10 8P16T 用户切勿盲目关超线程变 8P8T（实战缺核更卡），可先测 -corelimit=10~12。"
+                    LikelyCause = "疑似后台冷启动行为扫描或高负载线程（如腾讯 ACE 客户端模块 ACE-PBC-Game64.dll、安全扫描或其他后台任务）与游戏线程抢占物理核流水线；不同设备的触发时机与持续时间差异较大，切勿仅凭时间窗口定性，建议结合 WPR/ETW 抓栈确认。",
+                    Suggestion = "① 严禁删改/挂起/限核 ACE 文件或进程（封号高危）；② 可先观察该突发是否随时间回落，必要时在大厅静置等待前期负载平稳或先热身一局再进排位；③ 若频繁复现，请在「AI 联合排障」中按实测爆发窗口抓 WPR 确认真凶；④ Win10 8P16T 用户切勿盲目关超线程变 8P8T，可先测 -corelimit=10~12。"
                 });
             }
 
@@ -282,7 +282,7 @@ namespace XiaoXiDeltaGC
                     MaxDurationMs = Math.Round(maxWait, 1),
                     Summary = modeNote + burstStr + extStr,
                     LikelyCause = likelyCause,
-                    Suggestion = isAllLog ? suggestion : (suggestion + "；如需锁定精确秒级周期，可临时加一次 -alllog -LOCALLOGTIMES 打 5 分钟复测。")
+                    Suggestion = isAllLog ? suggestion : (suggestion + "；如需锁定精确秒级周期，可临时加一次 -alllog -LOCALLOGTIMES 打一局复测。")
                 });
             }
         }
@@ -336,7 +336,7 @@ namespace XiaoXiDeltaGC
                     Summary = string.Format("每 ~{0:F1} 秒循环断连（Z={1:F1}，共断开 {2} 次 / 重连 {3} 次{4}）",
                         pm.PeriodSeconds, pm.ConsecZ, session.Meta.AudioDisconnectCount, session.Meta.AudioReconnectCount,
                         corrJanks > 0 ? string.Format("，直接引发 {0} 次大卡顿", corrJanks) : ""),
-                    LikelyCause = "2.4GHz 无线耳机接收器 / USB 声卡 / 蓝牙音频设备反复热拔插，同步阻塞 UE4 主线程音频回调与 FTicker（常见 180–350 ms 规律卡死）。",
+                    LikelyCause = "2.4GHz 无线耳机接收器 / USB 声卡 / 蓝牙音频设备反复热拔插，同步阻塞 UE4 主线程音频回调与 FTicker（具体卡死时长随设备与驱动而异）。",
                     Suggestion = "立刻拔掉无线耳机接收器或换插主板后置原生 USB 2.0 口，关闭 Windows 设备管理器中的「允许计算机关闭此设备以节约电源」。"
                 });
             }
@@ -384,8 +384,6 @@ namespace XiaoXiDeltaGC
             var pm = EvaluatePeriodicity(ts, Math.Max(span, 60.0), 2.0, 520.0, 1.0, 5, 3, 2.5, 1.8, 0.30);
             if (pm == null || !pm.Detected) return;
 
-            bool isGamePp481 = pm.PeriodSeconds >= 450.0 && pm.PeriodSeconds <= 515.0;
-
             // Extra guard: if period sits right on UE4's 30s GC cadence and timestamps align with GC, ignore
             if (pm.PeriodSeconds >= 27.5 && pm.PeriodSeconds <= 32.5 && gcSecs.Count > 0)
             {
@@ -403,10 +401,8 @@ namespace XiaoXiDeltaGC
 
             rep.Patterns.Add(new PeriodicStutterPattern
             {
-                Kind = isGamePp481 ? "GamePp481sPeriodic" : "JankPeriodic",
-                NameCn = isGamePp481
-                    ? string.Format("疑似游戏加加 ~481s 定时大掉帧 (~{0:F0}s)", pm.PeriodSeconds)
-                    : string.Format("实战非 GC 周期性大卡顿 (~{0:F1}s)", pm.PeriodSeconds),
+                Kind = "JankPeriodic",
+                NameCn = string.Format("实战非 GC 周期性大卡顿 (~{0:F1}s)", pm.PeriodSeconds),
                 Severity = HealthLevel.Severe,
                 Scope = "实战",
                 PeriodSeconds = Math.Round(pm.PeriodSeconds, 1),
@@ -425,14 +421,10 @@ namespace XiaoXiDeltaGC
                 Summary = string.Format("每 ~{0:F1} 秒出现非 GC 实战大卡顿（共 {1} 次，中位 {2:F0}ms / 峰值 {3:F0}ms，谐波命中 {4:F0}%，Z={5:F1}{6}）",
                     pm.PeriodSeconds, nonGcJanks.Count, medMs, maxMs, pm.HarmonicHitRatio * 100.0, pm.ConsecZ,
                     extCnt > 0 ? string.Format("，其中 {0} 次为外部等待型", extCnt) : ""),
-                LikelyCause = isGamePp481
-                    ? "高度吻合「游戏加加 (GamePP)」每 ~481 秒（约 8 分钟）周期性抓帧/上报叠加层导致的瞬时大掉帧特征。"
-                    : (extCnt >= nonGcJanks.Count / 2
-                        ? "引擎主/渲染/RHI 线程耗时很低但墙钟卡死，高度指向「游戏加加 (GamePP)」硬件监控/叠加层、远控/录屏软件、RGB 灯控套件、驱动 DPC，或小飞机勾选了 GPU 功耗(W) 轮询。"
-                        : "存在按固定时间间隔触发的非 GC 重负载阻塞（常见于游戏加加/叠加层、外设驱动、内置 SDK 或动态壁纸/录屏软件）。"),
-                Suggestion = isGamePp481
-                    ? "请立即彻底退出「游戏加加 (GamePP)」后重测对照！如需帧率监控可换用 MSI Afterburner + RTSS（取消勾选 GPU 功耗 W 轮询即可不抽帧）。"
-                    : "① 优先退出「游戏加加 (GamePP)」及第三方叠加层/远控/壁纸对照（如需监控可换小飞机且不勾 GPU 功耗 W）；② 对照「卡顿元凶 & Jank」时间戳并用 LatencyMon 排查内核驱动 DPC。"
+                LikelyCause = extCnt >= nonGcJanks.Count / 2
+                    ? "引擎主/渲染/RHI 线程耗时很低但墙钟卡死，高度指向第三方硬件监控/叠加层（如「游戏加加 (GamePP)」，其触发周期因版本/机器而异，勿按固定秒数判断）、远控/录屏软件、RGB 灯控套件、驱动 DPC，或小飞机勾选了 GPU 功耗(W) 轮询。"
+                    : "存在按实测固定间隔触发的非 GC 重负载阻塞（可能源于第三方监控/叠加层如游戏加加、外设驱动、内置 SDK 或动态壁纸/录屏软件，实际间隔因环境而异）。",
+                Suggestion = "① 优先退出「游戏加加 (GamePP)」及第三方叠加层/远控/壁纸对照（如需监控可换 MSI Afterburner + RTSS 并取消勾选 GPU 功耗 W 轮询）；② 对照「逐次卡顿明细」时间戳，必要时用 WPR/ETW 或 LatencyMon 排查进程与内核驱动 DPC。"
             });
         }
 
@@ -717,7 +709,7 @@ namespace XiaoXiDeltaGC
                 causes.Add("当前 NVIDIA Reflex 为关闭状态，帧队列积压会放大呈现卡顿体感");
             }
 
-            likelyCause = "游戏主线程仅耗时 1–6 ms，卡顿完全发生在帧间纯等待（非 30s GC、非游戏逻辑）。高度指向：" + string.Join("；", causes) + "。";
+            likelyCause = "游戏主线程本身耗时很低，卡顿主要发生在帧间纯等待（非 30s GC、非游戏逻辑）。高度指向：" + string.Join("；", causes) + "。";
 
             var steps = new List<string>();
             steps.Add("① 优先彻底退出「游戏加加 (GamePP)」、WeGame/NV 悬浮窗、动态壁纸或录屏软件裸跑对照（如需监控可换 MSI Afterburner 且取消勾选「GPU 功耗 W / 电压」轮询）");
@@ -735,7 +727,7 @@ namespace XiaoXiDeltaGC
 
         private static int KindPriority(string kind)
         {
-            if (kind == "AudioUsbPeriodic" || kind == "GamePp481sPeriodic") return 4;
+            if (kind == "AudioUsbPeriodic") return 4;
             if (kind == "AcePbcLaunchStorm") return 3;
             if (kind == "PureWaitPeriodic" || kind == "JankPeriodic") return 2;
             return 1;
@@ -745,10 +737,8 @@ namespace XiaoXiDeltaGC
         {
             if (top.Kind == "AudioUsbPeriodic")
                 return top.PeriodSeconds.HasValue ? string.Format("⚠ 外设周期断连 (~{0:F1}s)", top.PeriodSeconds.Value) : "⚠ 外设高频断连";
-            if (top.Kind == "GamePp481sPeriodic")
-                return string.Format("⚠ 疑似游戏加加 ~{0:F0}s 掉帧!", top.PeriodSeconds ?? 481.0);
             if (top.Kind == "AcePbcLaunchStorm")
-                return string.Format("⚠ 3-5分钟冷启动风暴 ({0}次)", top.RawEventCount);
+                return string.Format("⚠ 后台突发卡顿簇 ({0}次)", top.RawEventCount);
             if (top.Kind == "PureWaitPeriodic")
                 return string.Format("⚠ ~{0:F2}s 周期帧间阻塞!", top.PeriodSeconds ?? 0);
             if (top.Kind == "PureWaitHighRate")

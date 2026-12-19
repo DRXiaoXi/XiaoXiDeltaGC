@@ -120,7 +120,7 @@ namespace XiaoXiDeltaGC
                 {
                     { "app", "XiaoXiDeltaGC" },
                     { "nameCn", "晓夕洲GC检测工具" },
-                    { "version", "3.0.0" },
+                    { "version", "3.1.1" },
                     { "pid", Process.GetCurrentProcess().Id },
                     { "host", "127.0.0.1" },
                     { "port", Port },
@@ -551,15 +551,15 @@ namespace XiaoXiDeltaGC
             return new Dictionary<string, object>
             {
                 { "app", "XiaoXiDeltaGC (晓夕洲GC检测工具)" },
-                { "version", "3.0.0" },
+                { "version", "3.1.1" },
                 { "baseUrl", BaseUrl },
                 { "discoveryFile", DiscoveryFilePath },
                 { "auth", "none (127.0.0.1 loopback only)" },
                 { "routes", new object[]
                     {
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/status" }, { "desc", "读取软件运行状态、页签、实时监听、浮窗与已加载会话数" } },
-                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/sessions" }, { "desc", "列出当前加载的全部日志会话及核心指标摘要（含周期卡顿、着色器重预热与 ACE-PBC 风暴）" } },
-                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/session/current" }, { "desc", "读取当前（或 ?index=N）会话的完整结构化体检 JSON（GC/FPS/Jank/周期卡顿/着色器/ACE风暴/元凶/内存/硬件/诊断）" } },
+                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/sessions" }, { "desc", "列出当前加载的全部日志会话及核心指标摘要（含周期卡顿、着色器重预热与后台突发卡顿簇）" } },
+                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/session/current" }, { "desc", "读取当前（或 ?index=N）会话的完整结构化体检 JSON（GC/FPS/Jank/周期卡顿/着色器/突发卡顿簇/元凶/内存/硬件/诊断）" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/events" }, { "desc", "读取详细事件数组：?type=gc|fps|jank|spikes|purewait|heavy|pso|memory|hotplug&filter=game30s|gameAll|all&limit=300" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/report/markdown" }, { "desc", "获取完整 Markdown 报告（?compare=1 获取多会话对比表，?raw=1 返回纯文本）" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/prompt" }, { "desc", "获取场景化 AI Agent 排障提示词：?scenario=auto|general|external_wpr|gc_cpu|shader_vram|web_chat|remote_forensic&mode=local|web&raw=0|1" } },

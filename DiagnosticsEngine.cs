@@ -19,7 +19,7 @@ namespace XiaoXiDeltaGC
                 report.HealthBadgeText = "暂无实战 GC 样本";
                 report.Headline = "当前日志未捕获到实战对局中的 30 秒周期 GC（可能仅停留在登录界面、大厅或日志过短）。";
                 report.RecommendedLaunchFlag = m.AllLogEnabled
-                    ? "【日常游玩请移除 -alllog】排查完毕后请删除 -alllog（可降低约 2.3ms GC 开销与大体积磁盘写入）；若需测实战 GC 请进局游玩至少 2 分钟"
+                    ? "【日常游玩请移除 -alllog】排查完毕后请删除 -alllog（可免除额外 GC 写盘开销与大体积日志写入）；若需测实战 GC 请进局游玩至少 2 分钟"
                     : "请进入一局实战（烽火地带/全面战场）游玩至少 2 分钟后再读取（深度排障可临时加 -alllog -LOCALLOGTIMES）";
                 if (m.AffinityError0057Count > 0)
                 {
@@ -38,6 +38,7 @@ namespace XiaoXiDeltaGC
                 return report;
             }
 
+            // Rough internal heuristic offset for grading -alllog sessions (not displayed as a fixed user-facing claim)
             double effectiveP50 = m.AllLogEnabled ? Math.Max(0.0, st.P50 - 2.3) : st.P50;
             if (effectiveP50 < 15.0)
             {
@@ -89,7 +90,7 @@ namespace XiaoXiDeltaGC
                 if (is6CoreOrLess)
                     rec = "移除 -corelimit（6核12线程默认 NT=8 已较均衡），切勿设 6/8（会把 GC 砍到仅剩 3–4 线程）；如需避开超线程可仅用英文半角对比 -corelimit=10";
                 else if (isIntel6P)
-                    rec = "移除 -corelimit（实测 13700H 无参 16 线程仅 ~13.6ms），或改为 -corelimit=15（6P核 12 线程 + 3 主线程预留 → NT=12）";
+                    rec = "移除 -corelimit（同级处理器默认调度通常更稳），或改为 -corelimit=15（6P核 12 线程 + 3 主线程预留 → NT=12）";
                 else if (isIntel8P)
                     rec = "改为 -corelimit=16（对齐 8P核 16 逻辑线程 → NT=13）";
                 else if (isAmdDualCcd)
@@ -114,7 +115,7 @@ namespace XiaoXiDeltaGC
                     Severity = isAmdDualCcd || effectiveP50 >= 22.0 ? HealthLevel.Severe : HealthLevel.Elevated,
                     Title = string.Format("GC 并发线程过高（NT={0}）：存在跨簇/原子锁争抢风险", nt.Value),
                     Detail = isAmdDualCcd
-                        ? "检测到 AMD 双 CCD 多核处理器未限制线程，默认拉起 26 个 TaskGraph 线程 + 32 个专用高优 GC 线程，跨 CCD 缓存同步会让 GC 停顿飙升至 35–65ms。强烈建议加启动项 -corelimit=16（不硬锁核或使用软 CPU 集合）。"
+                        ? "检测到 AMD 双 CCD 多核处理器未限制线程，默认拉起 26 个 TaskGraph 线程 + 32 个专用高优 GC 线程，跨 CCD 缓存同步会明显拉高 GC 停顿。强烈建议加启动项 -corelimit=16（不硬锁核或使用软 CPU 集合）。"
                         : "当前拉起了 20+ 个 GC 并发线程，超出 12–16 线程的最佳甜蜜区，可能伴随 E 核拖尾、Ring 降频或原子锁争用。建议测试 -corelimit=16 对比 P50/P95。"
                 });
             }
@@ -154,7 +155,7 @@ namespace XiaoXiDeltaGC
 
             if (m.AllLogEnabled)
             {
-                report.RecommendedLaunchFlag = "【日常游玩请移除 -alllog】排查完请删除 -alllog（可降 ~2.3ms GC 延迟并免去大体积写入） | " + report.RecommendedLaunchFlag;
+                report.RecommendedLaunchFlag = "【日常游玩请移除 -alllog】排查完请删除 -alllog（可免除额外 GC 写盘开销与大体积写入） | " + report.RecommendedLaunchFlag;
             }
 
             AddIntel8P8TFinding(m, report);
@@ -205,8 +206,8 @@ namespace XiaoXiDeltaGC
                 report.Findings.Add(new DiagnosticItem
                 {
                     Severity = HealthLevel.Elevated,
-                    Title = "已开启完整日志 (-alllog)：额外增加约 +2.3 ms GC 耗时与高磁盘写入，日常游玩请关闭",
-                    Detail = "完整日志模式下，UDataTable AddReferencedObjects 会在 ReachabilityAnalysis 阶段疯狂写入磁盘日志，给每次 30s GC 叠加约 2–3 ms 观测开销。" + sizeNote + ovNote + " 仅建议在深度排障时临时启用，日常正常游玩请从启动项移除 -alllog（以及 -LOCALLOGTIMES）。"
+                    Title = "已开启完整日志 (-alllog)：额外增加 GC 写盘开销与高磁盘写入，日常游玩请关闭",
+                    Detail = "完整日志模式下，UDataTable AddReferencedObjects 会在 ReachabilityAnalysis 阶段大量写入磁盘日志，给每次 30s GC 叠加额外写盘观测开销（具体增幅视硬盘与日志量而定）。" + sizeNote + ovNote + " 仅建议在深度排障时临时启用，日常正常游玩请从启动项移除 -alllog（以及 -LOCALLOGTIMES）。"
                 });
             }
             else
@@ -215,7 +216,7 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = HealthLevel.Good,
                     Title = "当前为标准日志：如需深度排障，可临时加启动项 -alllog -LOCALLOGTIMES 获取完整日志",
-                    Detail = "日常游玩推荐保持标准日志（零额外日志开销），已可准确分析 30s 周期 GC、估算 FPS、Found Jank、非 GC 周期性卡顿与硬件配置。若需进一步解锁 GC 子阶段拆解（Mark / Reach / Gather / 活跃对象数）、逐帧 >=25ms 微卡顿、局内 PSO 现场编译、RT 池新建及实时监听秒级落盘，可在游戏启动项临时添加「-alllog -LOCALLOGTIMES」打 1 局（5–10 分钟）后再导入分析；排查完毕请务必移除。"
+                    Detail = "日常游玩推荐保持标准日志（零额外日志开销），已可准确分析 30s 周期 GC、估算 FPS、Found Jank、非 GC 周期性卡顿与硬件配置。若需进一步解锁 GC 子阶段拆解（Mark / Reach / Gather / 活跃对象数）、逐帧 >=25ms 微卡顿、局内 PSO 现场编译、RT 池新建及实时监听秒级落盘，可在游戏启动项临时添加「-alllog -LOCALLOGTIMES」打 1 局完整对局后再导入分析；排查完毕请务必移除。"
                 });
             }
         }
@@ -278,12 +279,12 @@ namespace XiaoXiDeltaGC
                 report.Findings.Add(new DiagnosticItem
                 {
                     Severity = HealthLevel.Elevated,
-                    Title = string.Format("900 MB 逻辑流送池封顶瓶颈：实际池仅 {0} MB（纹理={1}, 流送={2}）",
+                    Title = string.Format("纹理质量过高：单张贴图 4 倍体积 + 池硬锁 {0} MB（纹理={1}, 流送={2}）",
                         m.EffectiveStreamingPoolMb.Value,
                         texVal,
                         string.IsNullOrEmpty(strVal) ? "未知" : strVal),
-                    Detail = string.Format("属于三角洲引擎 PerfGear 硬顶导致的“大贴图配小池子”{0}。实证即便在 16–32 GB 大显存显卡上，纹理开到极致/极限(Level 4/9)逻辑池仍被硬锁在 900 MB；且「纹理流送」的保底预算也同样封顶 900 MB。{1}局内舔包、翻背包滚动图标或切高清枪皮时极易挤爆 900 MB 池并引发高频流送节流（{2:N0} 次）与 20–50 ms 微卡刺。正确做法：8GB+ 显卡请将「纹理质量」设为「高」（给足 680–1000 MB 池且解除网格流送池限制，勿设低 80–180 MB），同时将「纹理流送」设为「高」或「极高」；4–6GB 显存纹理选「中」。",
-                        vramNote, extraNote, m.StreamThrottleCount)
+                    Detail = string.Format("「极致/极限」单张贴图体积是「高」的 4 倍，且引擎把逻辑流送池硬封顶在 {0} MB{1}。{2}遇敌刷干员皮肤、改枪配件、载具贴图或舔包翻背包时，极易引发硬盘解压上传尖峰、高频流送节流（{3:N0} 次）与碰面掉 1% Low 帧。正确做法：将「纹理质量」改为「高」（680 MB，与「流送质量=高」的 680 MB 保底预算 1:1 原生配平，砍掉 4 倍尖峰），并搭配「纹理过滤质量 = 极致」（16x 几乎零损耗，清晰度肉眼几乎无损）；核显/老卡兜底才选「全低」。",
+                        m.EffectiveStreamingPoolMb.Value, vramNote, extraNote, m.StreamThrottleCount)
                 });
             }
             else if (m.HasLowTexture80MbTrap)
@@ -294,9 +295,9 @@ namespace XiaoXiDeltaGC
                 report.Findings.Add(new DiagnosticItem
                 {
                     Severity = HealthLevel.Elevated,
-                    Title = string.Format("反直觉雷区：「纹理质量=低」把纹理池强砍至仅 {0} MB{1}", m.EffectiveStreamingPoolMb.Value, meshStr),
-                    Detail = string.Format("您的显卡拥有 {0} MB 充足显存，但游戏内「纹理质量」设「低 (Level 0)」会把 r.Streaming.PoolSize 直接压到 {1} MB 并限制网格流送池（仅适合 4GB 极小显存保底），反而容易触发贴图发糊与反复换入换出节流。建议将「纹理质量」调至「高」（解锁 680–1000 MB 纹理池且解除网格池限制 r.Streaming.PoolSizeForMeshes=-1）。",
-                        m.DedicatedVramMb.Value, m.EffectiveStreamingPoolMb.Value)
+                    Title = string.Format("反直觉雷区：「纹理质量=低」把纹理池砍至仅 {0} MB{1}（防倒挂修剪）", m.EffectiveStreamingPoolMb.Value, meshStr),
+                    Detail = string.Format("您的显卡拥有 {0} MB 显存，但「纹理质量」设「低 (Level 0)」会把 r.Streaming.PoolSize 压到 {1} MB 并锁死网格流送池（若「流送质量=高 (680 MB)」还会发生严重倒挂修剪）。仅核显/老显卡极限保帧兜底才选「全低」方案；主力/均衡玩家请将「纹理质量」改为「高」（680 MB，与流送「高」1:1 原生配平且解除网格池限制 r.Streaming.PoolSizeForMeshes=-1），并配「纹理过滤质量 = 极致」(16x)。",
+                        m.DedicatedVramMb.HasValue ? m.DedicatedVramMb.Value.ToString() : "充足", m.EffectiveStreamingPoolMb.Value)
                 });
             }
 
@@ -433,7 +434,7 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = HealthLevel.Severe,
                     Title = string.Format("高危非 GC 卡顿源：检测到 {0} 次音频/USB 外设断开、{1} 次重连 (code:33026/33025)", m.AudioDisconnectCount, m.AudioReconnectCount),
-                    Detail = "音频或 2.4GHz 无线耳机/USB 外设反复断连会同步阻塞 UE4 主线程 FTicker/TickableGameObjectTick（常见 180–350 ms 规律性卡死）。请拔掉可疑无线接收器或更换 USB 口排查！"
+                    Detail = "音频或 2.4GHz 无线耳机/USB 外设反复断连会同步阻塞 UE4 主线程 FTicker/TickableGameObjectTick 引发瞬时卡死（具体耗时随设备与驱动而异）。请拔掉可疑无线接收器或更换 USB 口排查！"
                 });
             }
             else if (m.AkAudioRemovalCount >= 4 && !hasAudioPeriodicPattern)
@@ -506,15 +507,17 @@ namespace XiaoXiDeltaGC
                 hasFogExtreme = true;
                 heavyHits.Add("体积雾(高/极限: 网格体素暴增至64倍，封烟暴降帧→建议低)");
             }
+            int? strLvl = m.PerfGearStreamingLevel ?? m.GetPerfGearGroupLevel("StreamingQuality");
             int? viewLvl = m.GetPerfGearGroupLevel("ViewDistanceLevel");
             if (viewLvl.HasValue && viewLvl.Value >= 4)
             {
                 hasViewExtreme = true;
-                heavyHits.Add("场景视野(极限: 虚拟纹理池暴涨至5x/4K、模型LOD距离0.2硬算高模并加剧900MB纹理池占用→建议低或高)");
+                string narrowNote = (strLvl.HasValue && strLvl.Value == 0) ? "；且当前「流送=低」属窄出水管配极致视距，极易排队爆卡" : "";
+                heavyHits.Add("场景视野(极致: 强开4K虚拟纹理、远草翻倍foliage=2挡视野、每帧上传32+贴花距离10000，白丢8–15%帧且敌人显示距离不变→刚枪选低，大战场/远狙选高" + narrowNote + ")");
             }
             else if (viewLvl.HasValue && viewLvl.Value == 3)
             {
-                heavyHits.Add("场景视野(极高: 虚拟纹理池放大至4x/2K且拉高纹理池占用→建议低或高)");
+                heavyHits.Add("场景视野(极高: 虚拟纹理池放大至4x/2K且拉高流送池占用→刚枪/搜打撤选低，大战场/远狙选高)");
             }
             int? shdLvl = m.GetPerfGearGroupLevel("ShadowQuality");
             int? shdResLvl = m.GetPerfGearGroupLevel("ShadowMapResolution");
@@ -544,12 +547,11 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = (heavyHits.Count >= 2 || hasFogExtreme || hasViewExtreme) ? HealthLevel.Elevated : HealthLevel.Good,
                     Title = string.Format("检测到 {0} 项高开销画质设置（影响帧率与 1% Low 帧）", heavyHits.Count),
-                    Detail = string.Join("；", heavyHits) + "。此外「纹理过滤」只改各向异性过滤(1x–16x)，几乎零帧数损耗且不吃流送池，可放心设高/极高/极致。"
+                    Detail = string.Join("；", heavyHits) + "。推荐零冲突设置：流送质量=高、纹理质量=高（680MB 1:1 配平）、纹理过滤质量=极致（16x 零流送负担零 GC 开销）、场景视野=低（刚枪）或高（大战场/远狙）；其余统一：场景细节=低，阴影/环境遮蔽/粒子/体积雾/反射=低或关闭。"
                 });
             }
 
             // StreamingQuality reverse-optimization check (Level 0 disables Decal parallel build & throttles streaming throughput!)
-            int? strLvl = m.PerfGearStreamingLevel ?? m.GetPerfGearGroupLevel("StreamingQuality");
             if (m.HasLowStreamingReverseOpt)
             {
                 string extraS = string.Format("r.Decal.ParallelBuildVisible={0}（贴花单核串行）、保底预算 {1} MB、每帧最多卸 {2} 张旧贴图、流送时间片 {3:0.0} ms",
@@ -560,8 +562,8 @@ namespace XiaoXiDeltaGC
                 report.Findings.Add(new DiagnosticItem
                 {
                     Severity = HealthLevel.Elevated,
-                    Title = "反向优化：「纹理流送」设「低 (Level 0)」关闭了贴花多线程并压低流送吞吐",
-                    Detail = string.Format("「纹理流送」是全低画质里最不该拉低的例外项！当前实测：{0}。这会拖慢猛攻交火时的弹孔/爆炸贴花多线程计算，并在高纹理/高视距跑图时造成流送排队积压。且该项完全不遮挡视野，建议调至「高 (Level 2: 开贴花多线程/680MB/30张)」或「极高 (Level 3: 额外开贴花实例化合批 r.Decal.InstanceBatch=1 / 800MB / 50张)」。", extraS)
+                    Title = "反向优化：「流送质量」设「低 (Level 0)」关闭了贴花多线程并压低流送吞吐",
+                    Detail = string.Format("「流送质量」是全低画质里最不该拉低的例外项！当前实测：{0}。这会拖慢猛攻交火时的弹孔/爆炸贴花多线程计算，并在高纹理/高视距跑图时造成流送排队积压（且窄出水管绝不能配极致视距）。推荐主力方案设为「流送质量 = 高 (Level 2)」（开贴花多线程=2 / 0.5ms 配额 / 680MB 保底与「纹理=高」1:1 配平 / 每帧 30 张卸载），并配「纹理过滤质量 = 极致」。（若坚持不改流送=低，请走「均衡」方案：纹理=高、过滤=极致、场景视野=低。）", extraS)
                 });
             }
             else
@@ -576,8 +578,8 @@ namespace XiaoXiDeltaGC
                         report.Findings.Add(new DiagnosticItem
                         {
                             Severity = HealthLevel.Good,
-                            Title = "「纹理流送」设极限（保底预算仍封顶 900 MB，但区块预加载更激进）",
-                            Detail = "「纹理流送」在极致/极限档保底预算依然封顶 900 MB，但时间片拉到 1.0 ms 且常驻更多大地图区块。建议改设「高」或「极高」即可兼顾贴花多线程/合批与低内存压力（切勿降到「低」关闭贴花多线程）。"
+                            Title = "「流送质量」设极致/极限（保底预算仍封顶 900 MB，区块预加载更激进）",
+                            Detail = "「流送质量」在极致/极限档保底预算依然封顶 900 MB，但时间片拉到 1.0 ms 且常驻更多大地图区块。推荐改设「高 (Level 2)」即可与「纹理质量 = 高 (680 MB)」1:1 原生配平并保留贴花多线程（切勿降到「低」关闭贴花多线程）。"
                         });
                     }
                 }

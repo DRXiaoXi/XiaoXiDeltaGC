@@ -44,6 +44,7 @@ namespace XiaoXiDeltaGC
         private readonly FlatButton[] _hwCatBtns = new FlatButton[6];
         private string _hwActiveCat = "全部";
         private readonly TextBox _txtHwSearch;
+        private readonly CollapsibleSection _secPresets;
         private readonly RoundedCardPanel _pnlHwListWrap, _pnlHwDetail;
         private readonly DarkListView _lvHardware;
         private readonly Label _lblHwDetailTitle, _lblHwDetailText;
@@ -152,7 +153,7 @@ namespace XiaoXiDeltaGC
                 Font = new Font("Microsoft YaHei UI", 8.8f)
             };
             _txtExtra.TextChanged += (s, e) => RegeneratePrompt();
-            SetCueBanner(_txtExtra, "例如：开局 3–5 分钟或舔包翻背包时卡 1 秒，平时还好...");
+            SetCueBanner(_txtExtra, "例如：刚进游戏前几分钟、或舔包翻背包时卡一下，平时还好...");
 
             _btnCopyPrompt = new FlatButton
             {
@@ -236,6 +237,14 @@ namespace XiaoXiDeltaGC
             _txtHwSearch.TextChanged += (s, e) => ApplyHwFilter();
             SetCueBanner(_txtHwSearch, "搜索配置项、画质或状态...");
             _subPanels[1].Controls.Add(_txtHwSearch);
+
+            _secPresets = new CollapsibleSection("四套零冲突画质方案（抄作业参考）", true, _dpi);
+            _secPresets.SetHeader("四套零冲突画质方案（抄作业参考）", "推荐: 流送高 · 纹理高 · 过滤极致 · 视距低", Theme.AccentGreen);
+            _secPresets.ExpandedBodyHeight = S(194);
+            var presetMatrix = new GraphicsPresetMatrixControl(_dpi) { Dock = DockStyle.Fill };
+            _secPresets.Body.Controls.Add(presetMatrix);
+            _secPresets.ExpandedChanged += (s, e) => LayoutAll();
+            _subPanels[1].Controls.Add(_secPresets);
 
             _pnlHwListWrap = new RoundedCardPanel { Padding = new Padding(2), CornerRadius = 9 };
             _lvHardware = new DarkListView { Font = new Font("Microsoft YaHei UI", 8.6f), Dock = DockStyle.Fill };
@@ -331,8 +340,11 @@ namespace XiaoXiDeltaGC
         public void FocusHardwareIssues()
         {
             ShowSub(1);
+            if (_session != null && (_session.Meta.HasTextureStreamingPoolMismatch || _session.Meta.HasLowTexture80MbTrap || _session.Meta.HasLowStreamingReverseOpt))
+                _secPresets.SetExpanded(true);
             int issueCount = _allHwRows.Count(r => r.Item6);
             SelectHwCat(issueCount > 0 ? "异常项" : "全部");
+            LayoutAll();
         }
 
         public void OpenAiRecommended()
@@ -484,10 +496,10 @@ namespace XiaoXiDeltaGC
                     ? (m.EffectiveMeshStreamingPoolMb.Value < 0 ? " | 网格池:不限" : string.Format(" | 网格池:{0}MB", m.EffectiveMeshStreamingPoolMb.Value))
                     : "";
                 string pNote = m.HasTextureStreamingPoolMismatch
-                    ? "错配：极致/极限纹理撞 900MB 引擎封顶！8GB+ 显卡建议「纹理质量」设为「高」"
+                    ? "错配：极致/极限单张贴图体积达 4 倍且撞 900MB 封顶！建议改为「高」(680MB，与流送「高」1:1 配平)"
                     : (m.HasLowTexture80MbTrap
-                        ? "反向陷阱：「纹理=低」把池砍至 80–180MB 并锁死网格池！8GB+ 建议设为「高」"
-                        : "与当前纹理档位基本匹配");
+                        ? "反向陷阱/倒挂：「纹理=低」砍至 80–180MB 并锁网格池！建议改为「高」(680MB 1:1 配平)"
+                        : "与流送池容量匹配（主力推荐纹理=高 680MB 1:1 配平）");
                 add("显存与流送", "纹理流送池 (PoolSize)",
                     m.EffectiveStreamingPoolMb.Value + " MB" + (!string.IsNullOrEmpty(m.EffectiveTextureQualityLabel) ? (" | 纹理: " + m.EffectiveTextureQualityLabel) : "") + meshStr,
                     pNote, m.HasTextureStreamingPoolMismatch ? Theme.DangerRed : (m.HasLowTexture80MbTrap ? Theme.WarnAmber : Theme.AccentGreen), poolIssue);
@@ -496,15 +508,15 @@ namespace XiaoXiDeltaGC
             {
                 int af = m.EffectiveMaxAnisotropy.Value;
                 add("显存与流送", "纹理过滤 (Anisotropy)", af + "x",
-                    af <= 1 ? "当前 1x 斜看地面较糊；调高至 4x–16x 几乎零帧数损耗且不吃流送池" : "几乎零损耗，清晰度正常",
-                    af <= 1 ? Theme.AccentCyan : Theme.AccentGreen, false);
+                    af < 16 ? "推荐开「极致 (16x)」：几乎零帧数损耗、零流送负担、零 GC 开销，清晰度提升明显" : "已达推荐「极致 (16x)」，零负担高清晰度",
+                    af < 16 ? Theme.AccentCyan : Theme.AccentGreen, false);
             }
             if (m.StreamingLevelIndex.HasValue || m.PerfGearStreamingLevel.HasValue || m.DecalParallelBuildVisible.HasValue)
             {
                 string decal = m.DecalParallelBuildVisible.HasValue ? (m.DecalParallelBuildVisible.Value == 0 ? "贴花多线程:关!" : "贴花多线程:开") : "";
                 string bud = m.StreamingMinTotalBudgetMb.HasValue ? ("保底:" + m.StreamingMinTotalBudgetMb.Value + "MB") : "";
                 add("显存与流送", "纹理流送调度", string.Join(" | ", new string[] { decal, bud }.Where(x => !string.IsNullOrEmpty(x))),
-                    m.HasLowStreamingReverseOpt ? "反向优化：设「低」会关闭贴花多线程并行！建议调至「高」或「极高」" : "配置健康",
+                    m.HasLowStreamingReverseOpt ? "反向优化：设「低」会关闭贴花多线程！推荐「高」(多线程+0.5ms+680MB 1:1配平+30张卸载)" : "配置健康（推荐主力档：高 / 680MB）",
                     m.HasLowStreamingReverseOpt ? Theme.WarnAmber : Theme.AccentGreen, m.HasLowStreamingReverseOpt);
             }
             if (s.ShaderStutter != null)
@@ -525,7 +537,7 @@ namespace XiaoXiDeltaGC
 
             add("日志与超分", "日志模式与编码", string.Format("{0} | {1}", m.AllLogEnabled ? "-alllog 完整日志" : "标准日志", m.IsXorEncoded ? "XOR-0x5C" : "明文"),
                 m.AllLogEnabled
-                    ? "日常游玩建议移除 -alllog（可降 ~2.3ms GC 开销并减少大体积写入）"
+                    ? "日常游玩建议移除 -alllog（可免除额外 GC 写盘开销与大体积日志写入）"
                     : "日常推荐关闭；深度排障可临时加 -alllog -LOCALLOGTIMES 打 1 局再删",
                 m.AllLogEnabled ? Theme.WarnAmber : Theme.AccentGreen, m.AllLogEnabled);
             if (!string.IsNullOrEmpty(m.DlssVersion) || !string.IsNullOrEmpty(m.DlssPreset))
@@ -536,7 +548,7 @@ namespace XiaoXiDeltaGC
                 audioBad ? "高危：频繁断连会造成规律性大卡顿" : "正常", audioBad ? Theme.DangerRed : Theme.AccentGreen, audioBad);
 
             if (s.AcePbcStorm != null && s.AcePbcStorm.Detected)
-                add("周期性卡顿", "3–5 分钟冷启动风暴", s.AcePbcStorm.BadgeText, s.AcePbcStorm.Summary, Theme.WarnAmber, true);
+                add("周期性卡顿", "后台突发卡顿簇", s.AcePbcStorm.BadgeText, s.AcePbcStorm.Summary, Theme.WarnAmber, true);
             if (s.PeriodicStutter != null)
                 add("周期性卡顿", "非 GC 周期体检", s.PeriodicStutter.BadgeText,
                     string.Format("PureWait {0} 次 ({1:F1}/分) | 外部阻塞Jank {2} 次", s.PeriodicStutter.PureWaitCount, s.PeriodicStutter.PureWaitPerMin, s.PeriodicStutter.ExternalWaitJankCount),
@@ -545,9 +557,15 @@ namespace XiaoXiDeltaGC
 
             foreach (var kv in m.VideoSettings.OrderBy(k => k.Key))
             {
+                int? vLvl = m.GetPerfGearGroupLevel("ViewDistanceLevel");
                 bool hit = (kv.Key.Equals("TextureQuality", StringComparison.OrdinalIgnoreCase) && (m.HasTextureStreamingPoolMismatch || m.HasLowTexture80MbTrap))
-                    || (kv.Key.Equals("StreamingQuality", StringComparison.OrdinalIgnoreCase) && m.HasLowStreamingReverseOpt);
-                add("视频设置", kv.Key, kv.Value, "玩家设置档位", hit ? Theme.WarnAmber : Theme.TextPrimary, hit);
+                    || (kv.Key.Equals("StreamingQuality", StringComparison.OrdinalIgnoreCase) && m.HasLowStreamingReverseOpt)
+                    || (kv.Key.Equals("ViewDistanceLevel", StringComparison.OrdinalIgnoreCase) && vLvl.HasValue && vLvl.Value >= 3);
+                string note = "玩家设置档位";
+                if (kv.Key.Equals("TextureQuality", StringComparison.OrdinalIgnoreCase) && hit) note = "推荐改为「高」（680MB 1:1 配平）";
+                else if (kv.Key.Equals("StreamingQuality", StringComparison.OrdinalIgnoreCase) && hit) note = "推荐改为「高」（开贴花多线程+680MB）";
+                else if (kv.Key.Equals("ViewDistanceLevel", StringComparison.OrdinalIgnoreCase) && hit) note = "刚枪推荐「低」，大战场/远狙推荐「高」（勿开极致）";
+                add("视频设置", kv.Key, kv.Value, note, hit ? Theme.WarnAmber : Theme.TextPrimary, hit);
             }
             foreach (var kv in m.PerfGearSettings.OrderBy(k => k.Key))
                 add("PerfGear", kv.Key, kv.Value, "引擎生效 CVar", Theme.TextPrimary, false);
@@ -745,9 +763,13 @@ namespace XiaoXiDeltaGC
             int searchW = Math.Min(S(220), Math.Max(S(110), innerW - hx - S(6)));
             _txtHwSearch.SetBounds(innerW - searchW, S(2), searchW, S(24));
 
-            int hListY = S(36);
+            int presetY = S(36);
+            int presetH = _secPresets.DesiredHeight();
+            _secPresets.SetBounds(0, presetY, innerW, presetH);
+
+            int hListY = presetY + presetH + S(8);
             int hDetH = S(64);
-            int hListH = Math.Max(S(120), hostH - hListY - hDetH - gap);
+            int hListH = Math.Max(S(110), hostH - hListY - hDetH - gap);
             _pnlHwListWrap.SetBounds(0, hListY, innerW, hListH);
             _pnlHwDetail.SetBounds(0, hListY + hListH + gap, innerW, hDetH);
             int cpHwW = S(92);
@@ -774,6 +796,170 @@ namespace XiaoXiDeltaGC
             };
             if (tb.IsHandleCreated) apply();
             else tb.HandleCreated += (s, e) => apply();
+        }
+
+        private sealed class GraphicsPresetMatrixControl : Control
+        {
+            private readonly float _dpi;
+            private int S(int px) { return (int)Math.Round(px * _dpi); }
+
+            private struct PresetRow
+            {
+                public string Name;
+                public string Badge;
+                public string Streaming;
+                public string Texture;
+                public string Filtering;
+                public string ViewDist;
+                public string Desc;
+                public Color Accent;
+                public bool Highlight;
+            }
+
+            private static readonly PresetRow[] Rows = new PresetRow[]
+            {
+                new PresetRow { Name = "全低", Badge = "保帧兜底", Streaming = "低", Texture = "低", Filtering = "低", ViewDist = "低", Desc = "核显 / 老显卡极限保帧兜底（切忌单拉场景视野距离）", Accent = Color.FromArgb(148, 163, 184), Highlight = false },
+                new PresetRow { Name = "均衡", Badge = "不改流送", Streaming = "低", Texture = "高", Filtering = "极致", ViewDist = "低", Desc = "不改流送前提下，兼顾枪皮地面清晰度与低排队压力", Accent = Color.FromArgb(56, 189, 248), Highlight = false },
+                new PresetRow { Name = "★ 推荐", Badge = "主力首选", Streaming = "高", Texture = "高", Filtering = "极致", ViewDist = "低", Desc = "开多线程贴花 + 680MB 1:1 配平 + 最高帧最稳 Low 帧", Accent = Color.FromArgb(245, 158, 11), Highlight = true },
+                new PresetRow { Name = "远点", Badge = "大战场/远狙", Streaming = "高", Texture = "高", Filtering = "极致", ViewDist = "高", Desc = "看清远点窗户掩体，且不刷极致视距的双倍远草", Accent = Color.FromArgb(34, 197, 94), Highlight = false }
+            };
+
+            public GraphicsPresetMatrixControl(float dpiScale)
+            {
+                _dpi = Math.Max(1.0f, dpiScale);
+                BackColor = Theme.BgDark;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+                g.Clear(Theme.BgDark);
+
+                var outer = new Rectangle(0, 0, Math.Max(10, Width - 1), Math.Max(10, Height - 1));
+                using (var op = Theme.CreateRoundRect(outer, 9))
+                using (var obr = new SolidBrush(Theme.CardBg))
+                using (var open = new Pen(Theme.CardBorder, 1f))
+                {
+                    g.FillPath(obr, op);
+                    g.DrawPath(open, op);
+                }
+
+                int hdrH = S(26);
+                int footH = S(26);
+                int rowAreaH = Math.Max(S(80), Height - hdrH - footH);
+                int rowH = rowAreaH / Rows.Length;
+
+                int cName = S(136);
+                int cStr = S(76);
+                int cTex = S(76);
+                int cFlt = S(76);
+                int cView = S(76);
+                int xName = S(10);
+                int xStr = xName + cName;
+                int xTex = xStr + cStr;
+                int xFlt = xTex + cTex;
+                int xView = xFlt + cFlt;
+                int xDesc = xView + cView + S(8);
+                int cDesc = Math.Max(S(100), Width - xDesc - S(10));
+
+                // Header
+                using (var hbr = new SolidBrush(Theme.CardBgAlt))
+                using (var hp = new Pen(Theme.CardBorder, 1f))
+                {
+                    g.FillRectangle(hbr, 1, 1, Width - 2, hdrH - 1);
+                    g.DrawLine(hp, 1, hdrH, Width - 1, hdrH);
+                }
+                using (var hf = new Font("Microsoft YaHei UI", 7.9f, FontStyle.Bold))
+                {
+                    var flagsC = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+                    var flagsL = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+                    TextRenderer.DrawText(g, "方案档位", hf, new Rectangle(xName, 0, cName, hdrH), Theme.TextSecondary, flagsL);
+                    TextRenderer.DrawText(g, "流送质量", hf, new Rectangle(xStr, 0, cStr, hdrH), Theme.TextSecondary, flagsC);
+                    TextRenderer.DrawText(g, "纹理质量", hf, new Rectangle(xTex, 0, cTex, hdrH), Theme.TextSecondary, flagsC);
+                    TextRenderer.DrawText(g, "纹理过滤", hf, new Rectangle(xFlt, 0, cFlt, hdrH), Theme.TextSecondary, flagsC);
+                    TextRenderer.DrawText(g, "场景视野", hf, new Rectangle(xView, 0, cView, hdrH), Theme.TextSecondary, flagsC);
+                    TextRenderer.DrawText(g, "适用定位与说明", hf, new Rectangle(xDesc, 0, cDesc, hdrH), Theme.TextSecondary, flagsL);
+                }
+
+                // Rows
+                using (var nf = new Font("Microsoft YaHei UI", 8.5f, FontStyle.Bold))
+                using (var vf = new Font("Microsoft YaHei UI", 8.6f, FontStyle.Bold))
+                using (var df = new Font("Microsoft YaHei UI", 8.0f))
+                using (var bf = new Font("Microsoft YaHei UI", 7.2f, FontStyle.Bold))
+                {
+                    for (int i = 0; i < Rows.Length; i++)
+                    {
+                        var r = Rows[i];
+                        int ry = hdrH + i * rowH;
+                        var rr = new Rectangle(S(4), ry + 2, Width - S(8), Math.Max(S(24), rowH - 4));
+                        Color rowBg = r.Highlight ? Color.FromArgb(44, 34, 18) : (i % 2 == 1 ? Color.FromArgb(16, 23, 34) : Theme.CardBg);
+                        using (var rp = Theme.CreateRoundRect(rr, 6))
+                        using (var rbr = new SolidBrush(rowBg))
+                        {
+                            g.FillPath(rbr, rp);
+                            if (r.Highlight)
+                            {
+                                using (var rpen = new Pen(Color.FromArgb(145, Theme.WarnAmber.R, Theme.WarnAmber.G, Theme.WarnAmber.B), 1.2f))
+                                    g.DrawPath(rpen, rp);
+                            }
+                            else if (i == 3)
+                            {
+                                using (var rpen = new Pen(Color.FromArgb(75, Theme.AccentGreen.R, Theme.AccentGreen.G, Theme.AccentGreen.B), 1f))
+                                    g.DrawPath(rpen, rp);
+                            }
+                        }
+
+                        var flagsC = TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix;
+                        var flagsL = TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix;
+
+                        int nW = Math.Min(S(56), TextRenderer.MeasureText(r.Name, nf).Width + S(4));
+                        TextRenderer.DrawText(g, r.Name, nf, new Rectangle(xName + S(2), ry, nW, rowH), r.Highlight ? Theme.WarnAmber : Theme.TextPrimary, flagsL);
+                        int bw = Math.Min(cName - nW - S(8), TextRenderer.MeasureText(r.Badge, bf).Width + S(10));
+                        if (bw >= S(36))
+                        {
+                            var bRect = new Rectangle(xName + nW + S(4), ry + (rowH - S(18)) / 2, bw, S(18));
+                            using (var bp = Theme.CreateRoundRect(bRect, S(9)))
+                            using (var bbg = new SolidBrush(Theme.SoftBgForColor(r.Accent)))
+                            using (var bpen = new Pen(Color.FromArgb(110, r.Accent.R, r.Accent.G, r.Accent.B), 1f))
+                            {
+                                g.FillPath(bbg, bp);
+                                g.DrawPath(bpen, bp);
+                            }
+                            TextRenderer.DrawText(g, r.Badge, bf, bRect, r.Accent, flagsC);
+                        }
+
+                        TextRenderer.DrawText(g, r.Streaming, vf, new Rectangle(xStr, ry, cStr, rowH), ValueColor(r.Streaming), flagsC);
+                        TextRenderer.DrawText(g, r.Texture, vf, new Rectangle(xTex, ry, cTex, rowH), ValueColor(r.Texture), flagsC);
+                        TextRenderer.DrawText(g, r.Filtering, vf, new Rectangle(xFlt, ry, cFlt, rowH), ValueColor(r.Filtering), flagsC);
+                        TextRenderer.DrawText(g, r.ViewDist, vf, new Rectangle(xView, ry, cView, rowH), ValueColor(r.ViewDist), flagsC);
+                        TextRenderer.DrawText(g, r.Desc, df, new Rectangle(xDesc, ry, cDesc, rowH), r.Highlight ? Theme.TextPrimary : Theme.TextSecondary, flagsL);
+                    }
+                }
+
+                // Footer strip
+                int fy = Height - footH;
+                using (var fbr = new SolidBrush(Color.FromArgb(16, 23, 33)))
+                using (var fp = new Pen(Theme.CardBorder, 1f))
+                {
+                    g.FillRectangle(fbr, 1, fy, Width - 2, footH - 1);
+                    g.DrawLine(fp, 1, fy, Width - 1, fy);
+                }
+                using (var ff = new Font("Microsoft YaHei UI", 7.9f, FontStyle.Bold))
+                {
+                    TextRenderer.DrawText(g, "其余画质项统一：场景细节 = 低   ｜   阴影 / 环境遮蔽 / 粒子 / 体积雾 / 反射 = 低或关闭", ff,
+                        new Rectangle(S(12), fy, Width - S(24), footH), Theme.TextSecondary,
+                        TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
+                }
+            }
+
+            private static Color ValueColor(string val)
+            {
+                if (val == "极致") return Color.FromArgb(129, 140, 248);
+                if (val == "高") return Theme.AccentGreen;
+                return Theme.TextPrimary;
+            }
         }
     }
 }

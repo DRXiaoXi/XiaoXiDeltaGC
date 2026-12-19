@@ -274,11 +274,11 @@ namespace XiaoXiDeltaGC
             {
                 Color col = storm.Severity == HealthLevel.Severe ? Theme.DangerRed : Theme.WarnAmber;
                 _pnlPeriodic.LeftAccentColor = col;
-                _pillPeriodic.SetStatus("3-5分风暴", col);
+                _pillPeriodic.SetStatus("突发簇", col);
                 _lblPeriodicTitle.ForeColor = col;
                 _lblPeriodicTitle.Text = storm.BadgeText;
                 _lblPeriodicDetail.ForeColor = Theme.TextPrimary;
-                _lblPeriodicDetail.Text = storm.Summary + " 建议进大厅静置 4–5 分钟或先打一局热身，切勿修改反作弊进程。";
+                _lblPeriodicDetail.Text = storm.Summary + " 可先观察是否随时间回落或热身一局再排位，切勿修改反作弊进程。";
             }
             else if (ps != null && ps.Severity == HealthLevel.Excellent)
             {
@@ -287,14 +287,14 @@ namespace XiaoXiDeltaGC
                 _lblPeriodicTitle.ForeColor = Theme.AccentGreen;
                 _lblPeriodicTitle.Text = _simpleMode ? "未检出规律性外部卡顿" : string.Format("周期体检正常 (PureWait {0}次 / {1:F1}/分)", ps.PureWaitCount, ps.PureWaitPerMin);
                 _lblPeriodicDetail.ForeColor = Theme.TextSecondary;
-                _lblPeriodicDetail.Text = string.Format("已检查 {0:N0} 组连续帧（约 {1:F1} 分钟），未见游戏加加 481s 掉帧、周期谐波或 3–5 分钟冷启动风暴。", ps.GameDf1TotalCount, ps.TrackedGameMinutes);
+                _lblPeriodicDetail.Text = string.Format("已检查 {0:N0} 组连续帧（约 {1:F1} 分钟），未见周期性非 GC 掉帧、周期谐波或后台突发卡顿簇。", ps.GameDf1TotalCount, ps.TrackedGameMinutes);
             }
             else
             {
                 _pnlPeriodic.LeftAccentColor = Theme.TextMuted;
                 _pillPeriodic.SetStatus("样本不足", Theme.TextSecondary);
                 _lblPeriodicTitle.ForeColor = Theme.TextSecondary;
-                _lblPeriodicTitle.Text = "周期性卡顿 / 3–5 分钟风暴体检";
+                _lblPeriodicTitle.Text = "周期性卡顿 / 后台突发卡顿簇体检";
                 _lblPeriodicDetail.ForeColor = Theme.TextSecondary;
                 _lblPeriodicDetail.Text = "请载入包含至少 1–2 分钟实战对局的日志（标准日志与完整日志均支持）。";
             }

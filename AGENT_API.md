@@ -1,4 +1,4 @@
-# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.0) — Agent 本地控制接口文档
+# 晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.1.1) — Agent 本地控制接口文档
 
 > **安全边界**：本接口仅绑定本机回环地址 `127.0.0.1`（局域网与公网均不可访问），默认免令牌直连，不触碰游戏进程与 ACE 反作弊。可通过软件左下角 **`更多与工具 ▾ → 本机 Agent API`** 随时一键启停，或通过启动参数 `--no-api` 关闭。
 
@@ -38,7 +38,7 @@
 | `GET /api/v1/help` | 无 | 返回本服务的完整路由 Schema 与版本信息 |
 | `GET /api/v1/status` | 无 | 返回软件运行状态：`busy`、当前页签、筛选条件、实时监听状态、浮窗状态、已加载会话数及当前会话名 |
 | `GET /api/v1/sessions` | 无 | 返回当前已加载的全部日志会话摘要（CPU、显卡/伪装、`-corelimit`、全角参数告警、`NT`、GC P50/P90/Max、估算 FPS、Jank/微卡顿、周期性卡顿摘要、PSO、流送池、健康评级） |
-| `GET /api/v1/session/current` | `?index=N`（可选） | 返回当前（或指定序号 `N`）会话的**完整结构化体检 JSON**：`meta`、`gc`、`fps`、`janks`、`periodicStutter`、`shaderStutter`（着色器卡顿占比与重预热界限）、`acePbcStorm`（启动 3–5 分钟冷启动风暴）、`frameSpikes`、`heavyTasksTop`、`memory`、`diagnosis` |
+| `GET /api/v1/session/current` | `?index=N`（可选） | 返回当前（或指定序号 `N`）会话的**完整结构化体检 JSON**：`meta`、`gc`、`fps`、`janks`、`periodicStutter`、`shaderStutter`（着色器卡顿占比与重预热界限）、`acePbcStorm`（后台突发卡顿簇）、`frameSpikes`、`heavyTasksTop`、`memory`、`diagnosis` |
 | `GET /api/v1/events` | `?type=...&filter=...&limit=300&index=N` | 按类型读取明细数组：`type` 可选 `gc` / `fps` / `jank` / `spikes` / `purewait` / `heavy` / `pso` / `memory` / `hotplug`；`filter` 可选 `game30s` / `gameAll` / `all`；`limit` 上限 `5000` |
 | `GET /api/v1/report/markdown` | `?compare=0\|1&raw=0\|1&index=N` | 获取当前会话体检报告或全会话对比 Markdown（`raw=1` 直接返回 `text/markdown`，默认返回 JSON `{ ok, markdown }`） |
 | `GET /api/v1/prompt` | `?scenario=auto\|general\|external_wpr\|gc_cpu\|shader_vram\|web_chat\|remote_forensic&mode=local\|web&raw=0\|1&index=N` | 获取动态拼装的 AI Agent 联合排障提示词（自动按当前日志命中卡顿推荐最佳剧本，内含实测摘要、本机 API 地址与反作弊只读红线） |

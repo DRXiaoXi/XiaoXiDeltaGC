@@ -277,7 +277,7 @@ namespace XiaoXiDeltaGC
                 TitlePro = "实战 GC P50 / 线程",
                 TargetNav = 1,
                 TargetSub = 1,
-                HintText = "《三角洲行动》每 30 秒会自动做一次内存垃圾回收（GC）。低于 16ms 通常几乎无感；16–25ms 轻微微顿；超过 25ms 会明显感觉抽一下。-alllog 模式下会额外增加约 2.3ms 写盘开销。"
+                HintText = "《三角洲行动》每 30 秒会自动做一次内存垃圾回收（GC）。低于 16ms 通常几乎无感；16–25ms 轻微微顿；超过 25ms 会明显感觉抽一下。-alllog 模式下会额外增加写盘开销。"
             };
             if (st != null)
             {
@@ -312,7 +312,7 @@ namespace XiaoXiDeltaGC
                 TitlePro = "周期 / 着色器 / 流送池",
                 TargetNav = 1,
                 TargetSub = 0,
-                HintText = "综合检查除 30 秒 GC 之外的常见卡顿元凶：游戏加加掉帧、外设断连、启动 3–5 分钟风暴、着色器预热残缺与 900MB 贴图池撞顶。"
+                HintText = "综合检查除 30 秒 GC 之外的常见卡顿元凶：第三方监控叠加层（如游戏加加）、外设断连、后台突发卡顿簇、着色器预热残缺与纹理流送池异常。"
             };
             int nonGcIssues = 0;
             string topIssueLabel = null;
@@ -327,7 +327,7 @@ namespace XiaoXiDeltaGC
             if (storm != null && storm.Detected)
             {
                 nonGcIssues++;
-                if (topIssueLabel == null) topIssueLabel = "启动 3–5 分钟风暴";
+                if (topIssueLabel == null) topIssueLabel = "后台突发卡顿簇";
                 if (storm.Severity == HealthLevel.Severe || otherCol == Theme.AccentGreen)
                     otherCol = storm.Severity == HealthLevel.Severe ? Theme.DangerRed : Theme.WarnAmber;
             }
@@ -347,7 +347,7 @@ namespace XiaoXiDeltaGC
             if (m.HasTextureStreamingPoolMismatch || m.HasLowTexture80MbTrap)
             {
                 nonGcIssues++;
-                if (topIssueLabel == null) topIssueLabel = m.HasTextureStreamingPoolMismatch ? "贴图池撞 900MB 上限" : "低纹理锁死窄贴图池";
+                if (topIssueLabel == null) topIssueLabel = m.HasTextureStreamingPoolMismatch ? "纹理极致 4 倍体积尖峰" : "低纹理导致池过窄/倒挂";
                 if (otherCol == Theme.AccentGreen) otherCol = Theme.WarnAmber;
             }
 
@@ -521,15 +521,15 @@ namespace XiaoXiDeltaGC
                 }
             }
 
-            // Priority 6: ACE-PBC 3-5 min storm
+            // Priority 6: Dynamic non-GC/non-PSO burst cluster (e.g. cold-start background scan)
             if (storm != null && storm.Detected)
             {
                 priority.Add(new ActionCardItem
                 {
                     Severity = storm.Severity,
-                    CategoryTag = "启动习惯",
-                    ShortTitle = "开局前先在大厅静置 4 分钟（避开 3–5 分钟冷启动风暴）",
-                    PlainDetail = storm.Summary + " 请勿修改反作弊进程，提前在大厅等几分钟或先打一把热身即可缓解。",
+                    CategoryTag = "突发卡顿",
+                    ShortTitle = string.Format("检出后台突发卡顿簇（+{0:F0}s~+{1:F0}s，共 {2} 次）", storm.FirstStormRelSec, storm.LastStormRelSec, storm.StormStallCount),
+                    PlainDetail = storm.Summary + " 请勿修改反作弊进程；可先观察是否随时间回落或热身一局再进排位，若频繁复现建议按实测窗口抓包确认。",
                     ActionLabel = "查看卡顿详情",
                     ActionTarget = "stutter_overview",
                     IsActionable = true
@@ -544,7 +544,7 @@ namespace XiaoXiDeltaGC
                     Severity = HealthLevel.Severe,
                     CategoryTag = "外设排查",
                     ShortTitle = string.Format("排查耳机/USB 外设断连（共 {0} 次断开）", m.AudioDisconnectCount),
-                    PlainDetail = "无线耳机接收器或接触不良的 USB 设备反复断连会让游戏主线程直接卡住 180–350ms。建议拔掉可疑无线接收器或换主板后置 USB 口对照。",
+                    PlainDetail = "无线耳机接收器或接触不良的 USB 设备反复断连会同步阻塞主线程引发瞬时卡死（耗时因设备而异）。建议拔掉可疑无线接收器或换主板后置 USB 口对照。",
                     ActionLabel = "查看明细",
                     ActionTarget = "stutter_events",
                     IsActionable = true
@@ -571,9 +571,9 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = HealthLevel.Elevated,
                     CategoryTag = "游戏设置",
-                    ShortTitle = "把游戏「纹理质量」调到「高」（避开 900MB 贴图池封顶）",
-                    PlainDetail = string.Format("游戏引擎把贴图缓冲池硬锁在 {0} MB，开到「极致/极限」反而会让舔包、翻背包时频繁换贴图引发微卡顿（8GB+ 显卡设「高」最稳，4–6GB 选「中」）。", m.EffectiveStreamingPoolMb.Value),
-                    ActionLabel = "看画质体检",
+                    ShortTitle = "把「纹理质量」改为「高」（砍 4 倍体积尖峰 · 1:1 配平）",
+                    PlainDetail = string.Format("「极致/极限」单张贴图体积是「高」的 4 倍且池硬锁 {0} MB，遇敌刷干员皮肤/改枪贴图极易掉 Low 帧。改为「高」(680 MB) 可与流送「高」1:1 原生配平，配合「纹理过滤=极致」(16x) 几乎不损清晰度。", m.EffectiveStreamingPoolMb.Value),
+                    ActionLabel = "看画质方案",
                     ActionTarget = "hardware_issues",
                     IsActionable = true
                 });
@@ -584,9 +584,9 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = HealthLevel.Elevated,
                     CategoryTag = "游戏设置",
-                    ShortTitle = "把「纹理质量」从低提到「高」（解开窄贴图池限制）",
-                    PlainDetail = string.Format("你的显存很充裕，但设为「低」会让引擎把贴图池狠砍到 {0} MB 并锁死网格池，反而更容易贴图发糊和换入卡顿。", m.EffectiveStreamingPoolMb.Value),
-                    ActionLabel = "看画质体检",
+                    ShortTitle = "把「纹理质量」从低改为「高」（防池倒挂修剪）",
+                    PlainDetail = string.Format("设「低」会把贴图池砍到 {0} MB 并锁死网格池（仅核显/老卡兜底才选全低）。推荐改为「高」(680 MB)，与流送「高」1:1 配平，再配「纹理过滤=极致」。", m.EffectiveStreamingPoolMb.Value),
+                    ActionLabel = "看画质方案",
                     ActionTarget = "hardware_issues",
                     IsActionable = true
                 });
@@ -597,9 +597,9 @@ namespace XiaoXiDeltaGC
                 {
                     Severity = HealthLevel.Elevated,
                     CategoryTag = "游戏设置",
-                    ShortTitle = "把「纹理流送」调到「高」或「极高」",
-                    PlainDetail = "设成「低」会意外关闭弹孔/爆炸贴花多线程并行并压低贴图换出速度，属于反向优化，调高几乎不遮挡视野。",
-                    ActionLabel = "看画质体检",
+                    ShortTitle = "把「流送质量」改为「高」（解锁贴花多线程 + 680MB 配平）",
+                    PlainDetail = "设成「低」会关闭弹孔/爆炸贴花多线程并行并压低到 230MB / 0.3ms / 15张卸载，属于反向优化。推荐改为「高」+「纹理=高」+「过滤=极致」+「视距=低(刚枪)或高(远点)」。",
+                    ActionLabel = "看画质方案",
                     ActionTarget = "hardware_issues",
                     IsActionable = true
                 });
@@ -701,7 +701,7 @@ namespace XiaoXiDeltaGC
                     Severity = HealthLevel.Elevated,
                     CategoryTag = "日志模式",
                     ShortTitle = "排查完记得删掉启动项 -alllog（日常开着会更卡）",
-                    PlainDetail = "完整日志模式会在每次 30 秒回收时狂写磁盘" + szTxt + "，额外增加约 2–3ms 停顿。只建议排障时临时开 1 局，平常游玩请移除 -alllog。",
+                    PlainDetail = "完整日志模式会在每次 30 秒回收时额外写盘" + szTxt + "（具体延迟增幅因硬盘与日志量而异）。只建议排障时临时开 1 局，平常游玩请移除 -alllog。",
                     ActionLabel = "查看说明",
                     ActionTarget = "log_mode_help",
                     IsActionable = true
@@ -800,7 +800,7 @@ namespace XiaoXiDeltaGC
             var worst = valid[valid.Count - 1];
             double diff = worst.PrimaryInMatchStats.P50 - best.PrimaryInMatchStats.P50;
             bool mixedAllLog = valid.Any(s => s.Meta.AllLogEnabled) && valid.Any(s => !s.Meta.AllLogEnabled);
-            string mixWarn = mixedAllLog ? "（提示：对比中包含完整日志与标准日志混排，完整日志自带约 +2.3ms 写盘开销）" : "";
+            string mixWarn = mixedAllLog ? "（提示：对比中包含完整日志与标准日志混排，完整日志会带额外写盘开销，请留意区分）" : "";
 
             string bestCl = best.Meta.CoreLimit.HasValue ? ("-corelimit=" + best.Meta.CoreLimit.Value) : "默认无参";
             return string.Format("对比结论：「{0}」({1}) 表现最顺，30 秒 GC 中位数仅 {2:F2} ms，比最慢一局快 {3:F2} ms{4}",

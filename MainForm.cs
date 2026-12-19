@@ -20,7 +20,7 @@ namespace XiaoXiDeltaGC
         {
             var sb = new StringBuilder();
             var m = s.Meta;
-            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.0) — 综合性能体检报告");
+            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.1.1) — 综合性能体检报告");
             sb.AppendLine();
             sb.AppendLine(string.Format("- **日志文件**: `{0}` ({1:F1} MB, {2})", s.DisplayName, m.RawBytes / 1048576.0, m.IsXorEncoded ? "XOR-0x5C加密" : "明文"));
             sb.AppendLine(string.Format("- **CPU / 内存 / 系统**: `{0}` | 内存 `{1}`{2}",
@@ -131,7 +131,7 @@ namespace XiaoXiDeltaGC
             if (s.AcePbcStorm != null && s.AcePbcStorm.Detected)
             {
                 var stStorm = s.AcePbcStorm;
-                sb.AppendLine(string.Format("- **ACE-PBC 3–5 分钟冷启动风暴**: **`{0}`** | {1}", stStorm.BadgeText, stStorm.Summary));
+                sb.AppendLine(string.Format("- **后台突发卡顿簇（疑似冷启动扫描/高负载线程）**: **`{0}`** | {1}", stStorm.BadgeText, stStorm.Summary));
             }
             if (s.PeriodicStutter != null)
             {
@@ -231,7 +231,7 @@ namespace XiaoXiDeltaGC
         public static string BuildComparisonMarkdown(List<SessionResult> sessions)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.0) — 多会话综合对比表");
+            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.1.1) — 多会话综合对比表");
             sb.AppendLine();
             sb.AppendLine("| 会话日志 | CPU | `-corelimit` | GC `NT` | `-alllog` | 统计口径 (N) | **GC P50 (ms)** | GC P90 | 估算FPS(均/P10) | Jank / 微卡顿 | 周期性卡顿 | 局内PSO / 流送池 |");
             sb.AppendLine("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |");
@@ -471,7 +471,7 @@ namespace XiaoXiDeltaGC
             }
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
-            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.0";
+            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.1.1";
             ClientSize = new Size(S(1180), S(814));
             MinimumSize = new Size(S(960), S(674));
             StartPosition = FormStartPosition.CenterScreen;
@@ -603,7 +603,7 @@ namespace XiaoXiDeltaGC
         private void BuildUi()
         {
             // ===== Custom Dark Title Bar =====
-            _titleBar = new CustomTitleBar(this, Icon, "晓夕洲GC检测工具", "XiaoXiDeltaGC v3.0", _dpiScale);
+            _titleBar = new CustomTitleBar(this, Icon, "晓夕洲GC检测工具", "XiaoXiDeltaGC v3.1.1", _dpiScale);
             Controls.Add(_titleBar);
 
             // ===== Left Navigation Rail =====
@@ -625,7 +625,7 @@ namespace XiaoXiDeltaGC
             };
             _lblBrandSub = new Label
             {
-                Text = "v3.0 · 流畅度体检",
+                Text = "v3.1.1 · 流畅度体检",
                 ForeColor = Theme.TextMuted,
                 Font = new Font("Microsoft YaHei UI", 7.8f),
                 BackColor = Color.Transparent
@@ -1487,20 +1487,27 @@ namespace XiaoXiDeltaGC
                 "• 完整日志（仅排障时临时开 1 局）\n" +
                 "  在启动参数临时加上：-alllog -LOCALLOGTIMES\n" +
                 "  可额外解锁：GC 子阶段拆解（Mark / Reach / Gather / 活跃对象数）、逐帧 >=25ms 微卡顿、局内表外新着色器 (PSO) 现场编译占比、实时监听秒级落盘。\n\n" +
-                "⚠ 重要提醒：排查结束后请务必删除 -alllog（日常开着会给每次 30 秒 GC 增加约 2–3ms 写盘开销，且单局日志会膨胀到数百 MB–数 GB）。";
+                "⚠ 重要提醒：排查结束后请务必删除 -alllog（日常开着会增加额外 GC 写盘开销，且单局日志会膨胀到数百 MB–数 GB，具体影响视硬盘与日志量而定）。";
             MessageBox.Show(this, msg, "日志模式说明", MessageBoxButtons.OK, MessageBoxIcon.Information);
         }
 
         private void OnAboutClick(object sender, EventArgs e)
         {
             string msg =
-                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.0\n\n" +
+                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.1.1\n\n" +
                 "【100% 安全与反作弊声明】\n" +
                 "• 纯只读磁盘日志解析：仅以共享只读方式读取 DeltaForce\\Saved\\Logs 下的 .log / .zip / .7z / .rar。\n" +
                 "• 零进程注入、零 Hook、零内存读写、零驱动加载、零修改游戏文件，完全不触碰 ACE 反作弊。\n\n" +
-                "【v3.0 全新界面架构】\n" +
+                "【v3.1.1 更新亮点】\n" +
+                "• 移除「游戏加加 481s」「ACE-PBC 3–5 分钟」等写死时间锚点，改用动态滑动窗口检测「后台突发卡顿簇」；\n" +
+                "• 清理提示词与诊断文案中的单案例固定耗时描述，统一以实测日志数据为准。\n\n" +
+                "【v3.1 更新亮点】\n" +
+                "• 深色无边框自定义标题栏、全部加载完成后再统一展示、高辨识度日志切换栏；\n" +
+                "• GC 曲线无 30s 周期样本时自动回退至全部对局/全部事件，避免空白误导；\n" +
+                "• 硬件与画质体检新增「四套零冲突画质方案」表格（推荐：流送高 / 纹理高 / 过滤极致 / 视距低）。\n\n" +
+                "【四大心智入口】\n" +
                 "• 体检总览：大白话结论 + 3 维体验速览 + 「先改这几项」行动卡清单；\n" +
-                "• 卡顿排查：合并周期/3-5分风暴、着色器预热占比、非 GC 元凶排行、GC 30s 曲线与逐次明细；\n" +
+                "• 卡顿排查：合并周期卡顿/后台突发卡顿簇、着色器预热占比、非 GC 元凶排行、GC 30s 曲线与逐次明细；\n" +
                 "• 帧率与内存：大图主导的局内 FPS 与 UObject/Lua 内存走势（表格默认可折叠）；\n" +
                 "• 配置与 AI 助手：3 步向导式 AI 排障、异常优先的硬件/画质体检、内嵌多局对比结论。\n\n" +
                 "• 制作参考：《三角洲行动》（天美工作室群旗下琳琅天上工作室 Team Jade，UE4.24 Shipping / DX12）\n" +
@@ -1730,7 +1737,7 @@ namespace XiaoXiDeltaGC
                 { "ok", true },
                 { "app", "XiaoXiDeltaGC" },
                 { "nameCn", "晓夕洲GC检测工具" },
-                { "version", "3.0.0" },
+                { "version", "3.1.1" },
                 { "pid", Process.GetCurrentProcess().Id },
                 { "busy", _isBusy },
                 { "simpleMode", _simpleMode },

@@ -40,8 +40,8 @@ namespace XiaoXiDeltaGC
             {
                 Scenario = AgentPromptScenario.ExternalWpr,
                 Key = "external_wpr",
-                Title = "外部阻塞 / 周期抽帧 / 3-5分钟风暴深度取证",
-                Subtitle = "专治游戏加加 481s、无线外设、DPC 及 ACE-PBC 启动 3-5 分钟风暴（内置只读遥测 + WPR/ETW 抓栈规范）",
+                Title = "外部阻塞 / 周期抽帧 / 突发卡顿深度取证",
+                Subtitle = "专治第三方监控叠加层（如游戏加加）、无线外设、DPC 与后台突发卡顿簇（不按固定时间臆断，内置 WPR/ETW 抓栈规范）",
                 Tag = "深度取证"
             },
             new PromptScenarioInfo
@@ -110,7 +110,7 @@ namespace XiaoXiDeltaGC
             if (s == null) return AgentPromptScenario.General;
             var m = s.Meta;
 
-            // 1. ACE-PBC 3-5 min storm or severe non-GC periodic / external blocking / audio hotplug
+            // 1. Dynamic non-GC burst cluster (cold-start/background scan) or severe non-GC periodic / external blocking / audio hotplug
             if ((s.AcePbcStorm != null && s.AcePbcStorm.Detected)
                 || (s.PeriodicStutter != null && s.PeriodicStutter.HasNonGcPeriodicStutter)
                 || m.AudioDisconnectCount >= 4
@@ -121,6 +121,7 @@ namespace XiaoXiDeltaGC
 
             // 2. GC / CPU topology issues (0057 lock, full-width =, severe GC, NT too high/low, 8P8T)
             var st = s.PrimaryInMatchStats;
+            // Rough internal heuristic: subtract ~2.3ms when comparing -alllog solely for scenario routing (not a universal constant)
             double p50 = st != null ? (m.AllLogEnabled ? Math.Max(0.0, st.P50 - 2.3) : st.P50) : 0.0;
             if (m.AffinityError0057Count > 0
                 || m.InvalidFullWidthFlags.Count > 0
@@ -152,7 +153,7 @@ namespace XiaoXiDeltaGC
 
             sb.AppendLine(string.Format("# 《三角洲行动》卡顿联合排障任务单 — {0}", info.Title));
             sb.AppendLine();
-            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.0)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
+            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.1.1)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
             sb.AppendLine("请严格按以下事实数据、排查剧本与安全红线执行，不要凭经验猜谜。");
             sb.AppendLine();
 
@@ -197,7 +198,7 @@ namespace XiaoXiDeltaGC
 
         private static void AppendSessionSnapshot(StringBuilder sb, SessionResult s, bool includeVerboseDetails)
         {
-            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v3.0）");
+            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v3.1.1）");
             if (s == null)
             {
                 sb.AppendLine("- 当前尚未加载日志会话。请先通过 `POST /api/v1/scan` 自动扫描本机三角洲日志目录，或让用户拖入 `.log / .zip / .7z / .rar` 后再读取 `/api/v1/session/current`。");
@@ -253,7 +254,7 @@ namespace XiaoXiDeltaGC
             {
                 string poolFlag = m.HasTextureStreamingPoolMismatch
                     ? " [⚠ 900MB封顶错配]"
-                    : (m.HasLowTexture80MbTrap ? " [⚠ 低纹理80MB池过窄]" : "");
+                    : (m.HasLowTexture80MbTrap ? " [⚠ 低纹理窄池/倒挂]" : "");
                 string meshPart = m.EffectiveMeshStreamingPoolMb.HasValue
                     ? (m.EffectiveMeshStreamingPoolMb.Value < 0 ? " | 网格池不限" : string.Format(" | 网格池受限 {0}MB", m.EffectiveMeshStreamingPoolMb.Value))
                     : "";
@@ -314,7 +315,7 @@ namespace XiaoXiDeltaGC
 
             if (s.AcePbcStorm != null && s.AcePbcStorm.Detected)
             {
-                sb.AppendLine(string.Format("- **⚠ 启动 3–5 分钟冷启动风暴**: {0}", s.AcePbcStorm.Summary));
+                sb.AppendLine(string.Format("- **⚠ 后台突发卡顿簇（不按固定时间定性）**: {0}", s.AcePbcStorm.Summary));
             }
 
             if (s.Diagnosis != null && s.Diagnosis.Findings.Count > 0)
@@ -360,15 +361,15 @@ namespace XiaoXiDeltaGC
             switch (scenario)
             {
                 case AgentPromptScenario.ExternalWpr:
-                    sb.AppendLine("当前高度疑似**非 GC 外部阻塞 / 周期性抽帧 / 启动第 3–5 分钟冷启动风暴**（游戏引擎主线程很快，但帧间被外部进程、硬件轮询、内核 DPC 或进程内隐藏线程卡死）。请按 **两轮取证法** 定位真凶：");
+                    sb.AppendLine("当前高度疑似**非 GC 外部阻塞 / 周期性抽帧 / 后台突发卡顿簇**（游戏引擎主线程很快，但帧间被外部进程、硬件轮询、内核 DPC 或进程内高负载线程阻塞）。请按 **两轮取证法** 定位真凶，**严禁按固定秒数/分钟数直接猜原因**：");
                     sb.AppendLine();
                     sb.AppendLine("### 第一轮（低开销只读环境排查，无需重启游戏）");
-                    sb.AppendLine("1. **检查高危后台软件进程与叠加层**：核查本机是否运行 **游戏加加 (`GamePP` — 头号 481s / 高频抽帧元凶)**、WeGame 悬浮窗、NVIDIA App Overlay、动态壁纸、远控软件虚拟显卡驱动、RGB 灯控套件、MSI Afterburner（仅检查是否误勾 `GPU Power (W)` / 电压轮询；小飞机不勾功耗轮询一般不抽帧）。");
+                    sb.AppendLine("1. **检查高危后台软件进程与叠加层**：核查本机是否运行 **游戏加加 (`GamePP`)**（其周期掉帧间隔随版本/机器而异，不要只按固定秒数判断）、WeGame 悬浮窗、NVIDIA App Overlay、动态壁纸、远控软件虚拟显卡驱动、RGB 灯控套件、MSI Afterburner（仅检查是否误勾 `GPU Power (W)` / 电压轮询；小飞机不勾功耗轮询一般不抽帧）。");
                     sb.AppendLine("2. **核查 USB / 音频热拔插与系统电源**：检查设备管理器/事件日志中的 USB/无线耳机断连、电源计划（是否平衡/核心停放）、内核隔离（内存完整性）。");
-                    sb.AppendLine("3. **若日志未开 `-alllog`**：建议用户临时加 `-alllog -LOCALLOGTIMES` 打 1 局后通过工具复检，确认精确秒级周期或 `+170s~+310s` 启动风暴窗口。");
+                    sb.AppendLine("3. **若日志未开 `-alllog`**：建议用户临时加 `-alllog -LOCALLOGTIMES` 打 1 局后通过工具复检，确定本次实测的精确周期或突发卡顿时间窗口（不要套用固定时间经验值）。");
                     sb.AppendLine();
                     sb.AppendLine("### 第二轮（若第一轮未能直接定位，执行 WPR / ETW 内核与用户栈精准抓凶）");
-                    sb.AppendLine("1. 以管理员权限运行只读 WPR 采样（**锁定卡顿爆发的 30 秒窗口**，例如启动后 `+175s ~ +205s`，或周期卡顿活跃期）：");
+                    sb.AppendLine("1. 以管理员权限运行只读 WPR 采样（**锁定本次日志实测的卡顿爆发窗口约 30 秒**，或周期卡顿活跃期；不要写死特定启动秒数）：");
                     sb.AppendLine("   - `wpr -start CPU -filemode` → 等待 30 秒复现卡顿 → `wpr -stop DeltaForce_capture.etl`");
                     sb.AppendLine("2. 使用 `ETWAnalyzer` / `wpaexporter` / `xperf` 离线导出 `DeltaForceClient-Win64-Shipping.exe` 的 CPU Sampled 线程+叶模块归因与 `CSwitch` 调度统计，重点核查：");
                     sb.AppendLine("   - 进程内是否存在匿名高占用线程（如 `ACE-PBC-Game64.dll` `.qvm0` 热点、或 `D3D Background Thread 0-3` / `nvgpucomp64.dll` 并发编译）；");
@@ -388,10 +389,13 @@ namespace XiaoXiDeltaGC
 
                 case AgentPromptScenario.ShaderVram:
                     sb.AppendLine("当前重点排查 **着色器 (PSO) 编译尖刺、900 MB 纹理流送池封顶与显卡驱动/缓存问题**：");
-                    sb.AppendLine("1. **核查纹理质量与流送池阶梯（实测底层规律，切勿盲目调低或拉满）**：");
-                    sb.AppendLine("   - **极致/极限 (`Level 4/9`)**：纹理流送池硬封顶在 **900 MB**（即使 32GB 显卡也一样），大贴图挤小池易引发高频节流和舔包微卡；");
-                    sb.AppendLine("   - **低 (`Level 0`) 也有反直觉雷区**：会把纹理池直接砍成 **80 MB** 且把模型网格流送池锁死 **150 MB**（仅适合 4GB 极小显存保底，8GB+ 显卡不要选「低」）；");
-                    sb.AppendLine("   - **最佳甜点**：8GB+ 显卡推荐「纹理质量 = **高**」（给足 680–1000 MB 池且解除网格池限制），4–6GB 显存选「中」；「纹理过滤」只改各向异性过滤（1x/4x/8x/16x），不吃流送池且几乎零掉帧，建议高/极高/极致；**「纹理流送」切勿设「低」（低档会关闭贴花多线程 `r.Decal.ParallelBuildVisible=0`、把保底预算压到 230 MB、每帧仅卸 15 张旧贴图且时间片仅 0.3ms），推荐「高」或「极高」（极高档还额外开启贴花实例化合批且不遮挡视野）**。");
+                    sb.AppendLine("1. **核查纹理质量与四套零冲突画质方案（实测底层规律，切勿盲目全低或拉满）**：");
+                    sb.AppendLine("   - **纹理质量 = 极致/极限 (`Level 4/9`)**：单张贴图体积是「高」的 **4 倍** 且逻辑池硬封顶 **900 MB**（即使 32GB 显卡也一样），遇敌刷皮肤/改枪贴图极易碰面掉 Low 帧；");
+                    sb.AppendLine("   - **纹理质量 = 低 (`Level 0`)**：会把纹理池砍至 **80–180 MB** 并锁死网格池 **150 MB**（与流送=高 680MB 发生倒挂修剪；仅核显/老显卡兜底才选「全低」）；");
+                    sb.AppendLine("   - **主力首选（★推荐档）**：**流送质量 = 高 (`Level 2`)**（贴花多线程=2 / `0.5ms` 配额 / `680MB` 保底 / 每帧卸载 `30` 张）+ **纹理质量 = 高**（`680MB` 池 **1:1 原生配平**，砍 4 倍尖峰）+ **纹理过滤质量 = 极致**（`16x`，零流送负担零 GC 开销）+ **场景视野距离 = 低**（刚枪/搜打撤）；");
+                    sb.AppendLine("   - **远点档（大战场/远狙）**：同推荐档，仅把 **场景视野距离 = 高**（维持 2K 虚拟纹理且远草 `foliage=1` 不翻倍；**严禁开极致** 4K 虚拟纹理 + 双倍远草白丢 8–15% 帧）；");
+                    sb.AppendLine("   - **均衡档（不改流送=低时）**：流送=`低` + 纹理=`高` + 纹理过滤=`极致` + 场景视野=`低`（切忌窄出水管配极致视距）；");
+                    sb.AppendLine("   - **其余画质项统一**：**场景细节 = 低**，**阴影 / 环境遮蔽 / 粒子 / 体积雾 / 反射 = 低或关闭**。");
                     sb.AppendLine("2. **按两套红线界限决定是否重预热着色器**：");
                     sb.AppendLine("   - **红线 A（明显预热残缺，标准日志和 `-alllog` 都能直接实证）**：仅当引擎上报预热总进度 **`< 80%`**，或 `PSOCacheFileInvalid=true` 且本局未完成重建时，才建议在游戏设置里重新编译着色器并等跑到 100%（`80%–99%` 多为高画质后台收尾，只需提示挂机收尾，不必惊慌重编；若本局已完成全量预编译且达 `100%`，启动快照里的 `PSOVersionInvalid` 视为已自愈）；");
                     sb.AppendLine("   - **红线 B（表外运行时着色器真实造成卡顿，仅 `-alllog` 采集）**：**纯表外新 PSO 数量（哪怕首局 30–50 个）只要没造成卡顿就不要判红线！** 仅当稳态着色器尖峰 `>= 6` 次、或单次 `>= 100 ms`、或 `>= 4` 次且占非 GC 耗时 `>= 25%`、或关联 `>= 3` 次实战大卡顿（Jank）时，再建议老图第 2 局仍超标才清理重预热；");
@@ -401,9 +405,9 @@ namespace XiaoXiDeltaGC
                     break;
 
                 case AgentPromptScenario.WebChat:
-                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v3.0` 完整体检数据与 Top 卡顿事件：");
+                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v3.1.1` 完整体检数据与 Top 卡顿事件：");
                     sb.AppendLine("1. 用大白话排出 **前 1–3 个最可能的真实卡顿原因**（清楚说明哪些是日志实测看到的、哪些是推测，未采集的项目不要瞎猜）；");
-                    sb.AppendLine("2. 逐条给出**玩家自己 3 分钟内就能完成的安全排查与验证步骤**（写清游戏里点哪里、怎么改）；");
+                    sb.AppendLine("2. 逐条给出**玩家自己能快速完成的安全排查与验证步骤**（写清游戏里点哪里、怎么改）；");
                     sb.AppendLine("3. 若当前为标准日志且需要更深数据，简要说明可临时加 `-alllog -LOCALLOGTIMES` 打 1 局后导入复测（测完再删）。");
                     break;
 
@@ -422,7 +426,7 @@ namespace XiaoXiDeltaGC
                     }
                     else
                     {
-                        sb.AppendLine("1. **先定性主凶**：根据上方实测摘要，先判定主凶属于「30s GC / 线程调度」「外部周期阻塞」「ACE-PBC 3-5 分钟风暴」「外设断连」「着色器 PSO」还是「900MB 纹理流送池」。");
+                        sb.AppendLine("1. **先定性主凶**：根据上方实测摘要，先判定主凶属于「30s GC / 线程调度」「外部周期阻塞」「后台突发卡顿簇（如 ACE-PBC 等）」「外设断连」「着色器 PSO」还是「纹理流送池/画质错配」。");
                     }
                     sb.AppendLine("2. **只读核查本机系统环境**：检查电源计划、游戏加加 (`GamePP`) 等监控/叠加层、Process Lasso 硬锁核、USB 无线接收器供电及游戏内纹理/画质设置（注意：N 卡着色器缓存大小保持驱动默认即可，切勿改为 10GB/无限制）。");
                     sb.AppendLine("3. **若发现无法由日志解释的高占比外部阻塞**：引导用户做一次 30 秒只读 WPR (`CPU -filemode`) 抓包，锁死具体卡顿来源。");
@@ -436,14 +440,14 @@ namespace XiaoXiDeltaGC
         {
             sb.AppendLine("## 四、已知 9 大卡顿源速查表（请勿遗漏或误判）");
             sb.AppendLine("1. **30s 周期 GC / 核心调度**：AMD 双 CCD 未限核、`-corelimit` 过低（≤8 把 GC 砍到 3-5 线程）、中文全角等号 `＝` 失效、Process Lasso 硬锁核 `ErrorCode: 0057`、Win10 下 `8P8T`（关 E 核又关超线程）缺核。");
-            sb.AppendLine("2. **第三方监控 / 叠加层阻塞**：**游戏加加 (`GamePP`)** 是实证头号周期抽帧（含 ~481s 定时大掉帧）元凶；MSI Afterburner 本体一般不抽帧，仅需取消勾选 `GPU Power(W)/电压` 轮询。");
-            sb.AppendLine("3. **ACE-PBC 启动 3–5 分钟冷启动风暴**：`ACE-PBC-Game64.dll`（`.qvm0`）启动后 `+170s~+310s` 单核满载并引发超线程同核干扰，第 5 分钟后自愈；**严禁篡改 ACE**，等过前 5 分钟即可。");
-            sb.AppendLine("4. **音频 / USB 外设周期断连**：无线耳机 2.4GHz 接收器反复触发 `code:33026/33025` 或 Wwise 移除，同步卡死主线程 180–350 ms。");
+            sb.AppendLine("2. **第三方监控 / 叠加层阻塞**：**游戏加加 (`GamePP`)** 等监控叠加层是常见周期抽帧与定时大掉帧嫌疑对象（不同版本与设备的触发间隔并不固定，切勿按固定秒数臆断）；MSI Afterburner 本体一般不抽帧，仅需取消勾选 `GPU Power(W)/电压` 轮询。");
+            sb.AppendLine("3. **后台突发卡顿簇（如 ACE-PBC 等冷启动扫描）**：`ACE-PBC-Game64.dll`（`.qvm0`）或其他后台安全/索引任务可能在启动或对局前期集中占核并干扰超线程；不同机器的触发时刻与持续时长差异较大，**切勿按固定分钟数直接定性**，建议在实测爆发窗口抓 WPR/ETW 确认；**严禁篡改、挂起或限核 ACE**。");
+            sb.AppendLine("4. **音频 / USB 外设周期断连**：无线耳机 2.4GHz 接收器反复触发 `code:33026/33025` 或 Wwise 移除，会同步阻塞主线程引发瞬时卡死（具体耗时随设备与驱动而异）。");
             sb.AppendLine("5. **着色器 (PSO) 缓存残缺与现场编译**：① 仅当引擎上报预热总进度 **`< 80%`**（或缓存文件失效且本局未完成重建）时，才直接定性为“着色器缓存残缺”，建议重新编译跑到 100%（`80%–99%` 仅后台收尾，不必惊慌；启动快照 `PSOVersionInvalid/GPUDriverVersionInvalid=true` 若本局已跑到 100% 或已完成全量预编译则视为已自愈）；② `-alllog` 实测中**不要只看表外新 PSO 数量就让玩家清缓存**，仅在真实尖峰 `>= 6` 次、单次 `>= 100ms`、`>= 4` 次且占非GC耗时 `>= 25%`、或关联 `>= 3` 次 Jank 时才建议重预热，绿线/观察区严禁乱清；③ **N 卡控制面板「着色器缓存大小」务必保持「驱动程序默认值」，不要改为 10GB、无限制或关闭（易引发抽帧）**。");
-            sb.AppendLine("6. **纹理池与画质底层规律（勿盲目全低或拉满）**：① 极致/极限纹理(`Level 4/9`)在 32GB 卡上也被封顶 900 MB 池，舔包易微卡；② 纹理设「低(`Level 0`)」反而把池子砍成 80–180 MB、网格池锁死 150 MB（8GB+卡勿选低）；**8GB+卡最稳设「高」(680–1000 MB+网格不限)，4–6GB卡设「中」**；③ **「纹理流送」千万别设「低」**（低档是反向优化：会关闭贴花多线程 `r.Decal.ParallelBuildVisible=0`、保底预算压成 230 MB、卸载压成 15 张/帧、时间片 0.3ms），推荐 **「高」或「极高」**（极高档额外开贴花合批且零视野遮挡，极致/极限预算仍封顶 900 MB）；④「纹理过滤」几乎零掉帧，可开高/极高/极致；⑤「场景视野/视距」开到极高/极限会把虚拟纹理池放大 **4x–5x** 且加剧 900 MB 纹理池占用（极限还锁 `LOD 0.2` 吃 CPU），建议「低」或最多「高」；⑥ 阴影+阴影分辨率、体积雾(极限64倍体素)、反射、光追AO、粒子极限均建议全「低」。");
+            sb.AppendLine("6. **纹理池与四套零冲突画质方案**：① **★推荐（主力首选）**：流送=`高`(贴花多线程+0.5ms+680MB+30张) + 纹理=`高`(680MB 1:1原生配平、砍掉极致4倍贴图体积尖峰) + 纹理过滤=`极致`(16x零负担) + 场景视野=`低`；② **远点（大战场/远狙）**：仅把场景视野改`高`(2K虚拟纹理不刷双倍远草，禁开极致4K虚拟纹理+双倍远草白丢8–15%帧)；③ **均衡（不改流送=低）**：流送=`低` + 纹理=`高` + 过滤=`极致` + 视距=`低`(禁窄水管配极致视距)；④ **全低（核显/老卡兜底）**：四项全`低`；⑤ **其余画质统一**：场景细节=`低`，阴影/环境遮蔽/粒子/体积雾/反射=`低或关闭`。");
             sb.AppendLine("7. **物理显存爆满 (>90%) / 内存换页**：后台浏览器硬解、录屏或 16GB 物理内存爆满触发 `OnTrimMemory` 强制长 GC。");
             sb.AppendLine("8. **DX12 全屏与 Reflex 误区**：三角洲是 DX12，无边框全屏默认走硬件独立翻转（禁用全屏优化对 DX12 无效；但录屏/叠加层会打断独立翻转）。");
-            sb.AppendLine("9. **`-alllog` 未关**：排查结束后务必移除 `-alllog`（常开会增加 ~2.3 ms GC 开销并写出数 GB 日志拖累磁盘 I/O）。");
+            sb.AppendLine("9. **`-alllog` 未关**：排查结束后务必移除 `-alllog`（常开会带来额外 GC 写盘开销并写出数 GB 日志拖累磁盘 I/O，具体增幅视硬盘与日志量而定）。");
             sb.AppendLine();
         }
 

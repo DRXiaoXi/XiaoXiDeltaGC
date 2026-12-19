@@ -678,8 +678,13 @@ namespace XiaoXiDeltaGC
         {
             get
             {
-                if (!DedicatedVramMb.HasValue || DedicatedVramMb.Value < 7500) return false;
                 if (!EffectiveStreamingPoolMb.HasValue || EffectiveStreamingPoolMb.Value <= 0) return false;
+                // Inverted budget trap: StreamingQuality >= 高 (680MB+) paired with TextureQuality = 低 (<=300MB)
+                if (PerfGearStreamingLevel.HasValue && PerfGearStreamingLevel.Value >= 2
+                    && PerfGearTextureLevel.HasValue && PerfGearTextureLevel.Value == 0
+                    && EffectiveStreamingPoolMb.Value <= 300)
+                    return true;
+                if (!DedicatedVramMb.HasValue || DedicatedVramMb.Value < 7500) return false;
                 if (EffectiveStreamingPoolMb.Value <= 256) return true;
                 return PerfGearTextureLevel.HasValue && PerfGearTextureLevel.Value == 0 && EffectiveStreamingPoolMb.Value <= 300;
             }
@@ -1200,7 +1205,7 @@ namespace XiaoXiDeltaGC
             var r = new AcePbcStormReport
             {
                 Severity = HealthLevel.Good,
-                BadgeText = "未检出 3-5 分钟冷启动风暴"
+                BadgeText = "未检出后台突发卡顿簇"
             };
 
             if (!FirstLogTimestamp.HasValue || !LastLogTimestamp.HasValue)
@@ -1217,20 +1222,40 @@ namespace XiaoXiDeltaGC
             }
 
             r.Evaluated = true;
-            var stormList = LaunchWindowStalls.Where(x => x.RelSecFromOpen >= 155.0 && x.RelSecFromOpen <= 330.0).ToList();
-            var basePre = LaunchWindowStalls.Where(x => x.RelSecFromOpen >= 60.0 && x.RelSecFromOpen <= 150.0).ToList();
-            var basePost = LaunchWindowStalls.Where(x => x.RelSecFromOpen >= 335.0 && x.RelSecFromOpen <= 450.0).ToList();
+            // Time-agnostic sliding burst detector across the tracked window (55s..900s):
+            // avoid hardcoding a fixed 3-5 min clock window because cold-start/background scan timing varies across PCs.
+            double maxTrackedSec = Math.Min(totalSpanSec, 900.0);
+            double winWidth = Math.Min(150.0, Math.Max(90.0, maxTrackedSec * 0.45));
+            double bestStart = 55.0;
+            double bestEnd = Math.Min(maxTrackedSec, 55.0 + winWidth);
+            List<LaunchWindowStall> stormList = new List<LaunchWindowStall>();
+            double bestRate = -1.0;
 
-            double stormCoveredSec = Math.Max(30.0, Math.Min(totalSpanSec, 330.0) - 155.0);
-            double basePreSec = 90.0;
-            double basePostSec = totalSpanSec > 345.0 ? Math.Min(totalSpanSec, 450.0) - 335.0 : 0.0;
-            double baseCoveredSec = basePreSec + basePostSec;
+            for (double ws = 55.0; ws + 45.0 <= maxTrackedSec; ws += 15.0)
+            {
+                double we = Math.Min(maxTrackedSec, ws + winWidth);
+                double wCov = we - ws;
+                if (wCov < 45.0) continue;
+                var cur = LaunchWindowStalls.Where(x => x.RelSecFromOpen >= ws && x.RelSecFromOpen <= we).ToList();
+                double rate = cur.Count * 60.0 / wCov;
+                if (rate > bestRate || (Math.Abs(rate - bestRate) < 0.01 && cur.Count > stormList.Count))
+                {
+                    bestRate = rate;
+                    bestStart = ws;
+                    bestEnd = we;
+                    stormList = cur;
+                }
+            }
+
+            double stormCoveredSec = Math.Max(30.0, bestEnd - bestStart);
+            var baseList = LaunchWindowStalls.Where(x => x.RelSecFromOpen < bestStart || x.RelSecFromOpen > bestEnd).ToList();
+            double baseCoveredSec = Math.Max(0.0, (maxTrackedSec - 55.0) - (bestEnd - bestStart));
 
             r.StormStallCount = stormList.Count;
             r.StormPeakMs = stormList.Count > 0 ? stormList.Max(x => x.WallMs) : 0.0;
             r.StormRatePerMin = Math.Round(stormList.Count * 60.0 / stormCoveredSec, 2);
 
-            r.BaselineStallCount = basePre.Count + basePost.Count;
+            r.BaselineStallCount = baseList.Count;
             r.BaselineRatePerMin = baseCoveredSec > 10.0 ? Math.Round(r.BaselineStallCount * 60.0 / baseCoveredSec, 2) : 0.0;
             r.BurstMultiplier = r.BaselineRatePerMin > 0.2
                 ? Math.Round(r.StormRatePerMin / r.BaselineRatePerMin, 2)
@@ -1245,16 +1270,16 @@ namespace XiaoXiDeltaGC
             bool audioDominated = Meta.AudioDisconnectCount >= 4 || Meta.AkAudioRemovalCount >= 4;
             bool psoStorm = PsoCompiles.Count(p =>
                 p.Timestamp.HasValue
-                && (p.Timestamp.Value - FirstLogTimestamp.Value).TotalSeconds >= 155.0
-                && (p.Timestamp.Value - FirstLogTimestamp.Value).TotalSeconds <= 330.0) >= 12;
+                && (p.Timestamp.Value - FirstLogTimestamp.Value).TotalSeconds >= bestStart
+                && (p.Timestamp.Value - FirstLogTimestamp.Value).TotalSeconds <= bestEnd) >= 12;
 
             if (!audioDominated && !psoStorm && r.StormStallCount >= 15 && r.StormPeakMs >= 22.0
                 && (r.BurstMultiplier >= 3.5 || (r.BaselineRatePerMin <= 2.0 && r.StormRatePerMin >= 8.0)))
             {
                 r.Detected = true;
                 r.Severity = (r.StormStallCount >= 40 || r.StormPeakMs >= 45.0) ? HealthLevel.Severe : HealthLevel.Elevated;
-                r.BadgeText = string.Format("⚠ 3-5分钟冷启动风暴 ({0}次)", r.StormStallCount);
-                r.Summary = string.Format("启动后 +{0:F0}s~+{1:F0}s 窗口集中爆发 {2} 次非 GC/非 PSO 卡顿（峰值 {3:F0} ms，速率 {4:F1}/分，为窗口外基线 {5:F1}/分 的 {6:F1} 倍），高度吻合 ACE-PBC 客户端冷启动扫描特征",
+                r.BadgeText = string.Format("⚠ 后台突发卡顿簇 ({0}次)", r.StormStallCount);
+                r.Summary = string.Format("本局 +{0:F0}s~+{1:F0}s 实测集中爆发 {2} 次非 GC/非 PSO 卡顿（峰值 {3:F0} ms，速率 {4:F1}/分，为窗口外基线 {5:F1}/分 的 {6:F1} 倍）。疑似后台冷启动扫描或高负载线程（如 ACE-PBC 等安全/索引模块），触发时机因设备与环境而异，请勿仅凭时间定性，建议结合 WPR/ETW 抓栈确认",
                     r.FirstStormRelSec, r.LastStormRelSec, r.StormStallCount, r.StormPeakMs, r.StormRatePerMin, r.BaselineRatePerMin, r.BurstMultiplier);
             }
 
