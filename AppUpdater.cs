@@ -80,7 +80,7 @@ namespace XiaoXiDeltaGC
                     }
                 }
                 catch { }
-                return "3.1.2";
+                return "3.2.0";
             }
         }
 

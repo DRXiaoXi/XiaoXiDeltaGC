@@ -1,7 +1,8 @@
 param(
     [switch]$SkipMainBuild,
-    [string]$Version = '3.1.2',
-    [string]$SemVer = '3.1.2',
+    [string]$OutputDirectory = '',
+    [string]$Version = '3.2.0',
+    [string]$SemVer = '3.2.0',
     [string]$GitHubRepo = 'DRXiaoXi/XiaoXiDeltaGC',
     [string]$ServerBaseUrl = 'https://deltaxiaoxi.xin/xiaoxideltagc',
     [string]$ReleaseNotes = ''
@@ -10,7 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 
 $root = Split-Path -Parent $MyInvocation.MyCommand.Path
-$releaseDir = Join-Path $root 'release'
+$releaseDir = if ($OutputDirectory) { $OutputDirectory } else { Join-Path $root 'release' }
 $version = $Version
 
 # 1. Ensure fresh main exe (if currently running and already up-to-date, reuse without closing user window)
@@ -60,6 +61,8 @@ $args = @(
     '/target:winexe',
     '/optimize+',
     '/platform:anycpu',
+    '/codepage:65001',
+    '/langversion:5',
     "/out:$setupExe",
     "/win32manifest:$manifest",
     "/win32icon:$icon",

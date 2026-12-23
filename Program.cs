@@ -11,8 +11,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("XiaoXiDeltaGC")]
 [assembly: AssemblyDescription("晓夕洲GC检测工具 — 《三角洲行动》GC 延迟分析与实时监测工具")]
 [assembly: AssemblyProduct("XiaoXiDeltaGC")]
-[assembly: AssemblyVersion("3.1.2.0")]
-[assembly: AssemblyFileVersion("3.1.2.0")]
+[assembly: AssemblyVersion("3.2.0.0")]
+[assembly: AssemblyFileVersion("3.2.0.0")]
 
 namespace XiaoXiDeltaGC
 {
@@ -162,7 +162,7 @@ namespace XiaoXiDeltaGC
 
                 if (help)
                 {
-                    Console.WriteLine("XiaoXiDeltaGC v3.1.2 - 晓夕洲GC检测工具（日志裁切GC补录、跨帧跳号下界与零冲突画质方案版）");
+                    Console.WriteLine("XiaoXiDeltaGC v3.2.0 - 晓夕洲GC检测工具（日志裁切GC补录、跨帧跳号下界与零冲突画质方案版）");
                     Console.WriteLine("用法:");
                     Console.WriteLine("  XiaoXiDeltaGC.exe                             启动图形界面（默认开启本地 Agent HTTP API: 127.0.0.1:19731）");
                     Console.WriteLine("  XiaoXiDeltaGC.exe --hud                       启动图形界面并打开置顶浮窗");
