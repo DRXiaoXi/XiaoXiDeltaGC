@@ -153,7 +153,7 @@ namespace XiaoXiDeltaGC
 
             sb.AppendLine(string.Format("# 《三角洲行动》卡顿联合排障任务单 — {0}", info.Title));
             sb.AppendLine();
-            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v3.1.2)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
+            sb.AppendLine("你正在与本机的 **晓夕洲GC检测工具 (`XiaoXiDeltaGC` v4.0.0)** 协同排查《三角洲行动》(Unreal Engine 4 / DX12) 的卡顿与掉帧问题。");
             sb.AppendLine("请严格按以下事实数据、排查剧本与安全红线执行，不要凭经验猜谜。");
             sb.AppendLine();
 
@@ -180,9 +180,45 @@ namespace XiaoXiDeltaGC
             AppendSessionSnapshot(sb, s, !useLocalApi || scenario == AgentPromptScenario.WebChat);
             AppendScenarioPlaybook(sb, s, scenario, useLocalApi);
             AppendKnownStutterChecklist(sb);
+            if (s != null && s.WprReport != null) AppendWprSummary(sb, s.WprReport);
             AppendOutputContract(sb, scenario);
 
             return sb.ToString();
+        }
+
+        private static void AppendWprSummary(StringBuilder sb, WprReport w)
+        {
+            sb.AppendLine("## 【WPR 内核级系统取证摘要】");
+            sb.AppendLine(string.Format("- 采集窗口：{0} — {1}（{2:F1} 秒），事件总数 {3:N0}，DxgKrnl 事件 {4:N0}，游戏 PID：{5}。",
+                w.TraceStartLocal.ToString("HH:mm:ss"), w.TraceEndLocal.ToString("HH:mm:ss"),
+                w.AnalysisDurationSec, w.EventCount, w.DxgEventCount, w.GamePid == 0 ? "未运行" : w.GamePid.ToString()));
+            sb.AppendLine(string.Format("- 显卡驱动全局锁：{0}（System 持锁爆发 {1} 次 / 最长 {2:F1} ms，阻塞游戏渲染线程 wr=27 共 {3} 次 / 最长 {4:F1} ms）。",
+                w.NvpcfDetected ? "已实锤命中 nvpcf.sys (NVIDIA Dynamic Boost 2.0)" : (w.NvKernelHoldBurstCount > 0 ? "存在 nvlddmkm.sys 长持锁" : "未检出明显持锁"),
+                w.NvKernelHoldBurstCount, w.NvKernelHoldMaxMs, w.RenderLockWaitCount, w.RenderLockWaitMaxMs));
+            if (w.ExternalNvCallerCount > 0 && !string.IsNullOrEmpty(w.TopExternalNvCaller))
+                sb.AppendLine(string.Format("- 第三方显卡轮询 Top 1：{0}（命中显卡驱动 {1} 次）。", w.TopExternalNvCaller, w.ExternalNvCallerCount));
+            string topDpc = w.DpcDrivers.Count > 0 ? string.Format("Top 驱动：{0} ({1:F3} ms)", w.DpcDrivers[0].Driver, w.DpcDrivers[0].MaxMs) : "无";
+            sb.AppendLine(string.Format("- 硬件驱动 DPC/ISR：最长 {0:F3} ms（≥1.0ms 共 {1} 次，≥2.0ms 共 {2} 次，{3}）。", w.GlobalMaxDpcMs, w.TotalCountGe1Ms, w.TotalCountGe2Ms, topDpc));
+            if (w.GamePid != 0)
+                sb.AppendLine(string.Format("- 游戏核心调度：{0}{1}。", w.GameCoreRangeText, w.HalfCpuHardPinned ? " [检测到半数核心硬锁]" : ""));
+            if (w.SuspendClusters.Count > 0)
+                sb.AppendLine(string.Format("- 线程挂起 (wr=5)：共 {0} 次（其中进图冷启动安全检查 {1} 次，外部稳态挂起 {2} 次；切勿动反作弊）。",
+                    w.SuspendClusters.Count, w.SuspendClusters.Count(x => x.StartupOrSecurity), w.SuspendClusters.Count(x => !x.StartupOrSecurity)));
+            if (w.Processes.Count > 0)
+            {
+                sb.AppendLine("- 后台进程 CPU Top 8：");
+                foreach (WprProcessCpuStat p in w.Processes.Take(8))
+                    sb.AppendLine(string.Format("  - {0} (PID {1})：{2:F1} ms，单核 {3:F1}%{4}",
+                        p.ProcessName, p.Pid, p.CpuMs, p.CpuCorePercent, p.GpuDriverSamples > 0 ? ("，显卡采样 " + p.GpuDriverSamples + " 次") : ""));
+            }
+            if (w.Correlations.Count > 0)
+            {
+                sb.AppendLine(string.Format("- 与游戏日志卡顿联动（{0} / {1}）：", w.MatchedJankCount, w.TotalJankCount));
+                foreach (WprSpikeCorrelation c in w.Correlations.Take(10))
+                    sb.AppendLine(string.Format("  - {0} ({1:F1} ms) → {2}", c.Timestamp.ToString("HH:mm:ss.fff"), c.JankMs, c.Attribution));
+            }
+            sb.AppendLine("- 红线提醒：严禁修改/禁用/限核任何反作弊组件，N 卡控制面板着色器缓存保持驱动程序默认值。");
+            sb.AppendLine();
         }
 
         private static void AppendSafetyRedlines(StringBuilder sb)
@@ -198,7 +234,7 @@ namespace XiaoXiDeltaGC
 
         private static void AppendSessionSnapshot(StringBuilder sb, SessionResult s, bool includeVerboseDetails)
         {
-            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v3.1.2）");
+            sb.AppendLine("## 二、当前日志会话实测摘要（来自 XiaoXiDeltaGC v4.0.0）");
             if (s == null)
             {
                 sb.AppendLine("- 当前尚未加载日志会话。请先通过 `POST /api/v1/scan` 自动扫描本机三角洲日志目录，或让用户拖入 `.log / .zip / .7z / .rar` 后再读取 `/api/v1/session/current`。");
@@ -405,7 +441,7 @@ namespace XiaoXiDeltaGC
                     break;
 
                 case AgentPromptScenario.WebChat:
-                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v3.1.2` 完整体检数据与 Top 卡顿事件：");
+                    sb.AppendLine("由于你当前处于**网页对话环境（无本机命令行执行权限）**，请直接基于上方已附带的 `XiaoXiDeltaGC v4.0.0` 完整体检数据与 Top 卡顿事件：");
                     sb.AppendLine("1. 用大白话排出 **前 1–3 个最可能的真实卡顿原因**（清楚说明哪些是日志实测看到的、哪些是推测，未采集的项目不要瞎猜）；");
                     sb.AppendLine("2. 逐条给出**玩家自己能快速完成的安全排查与验证步骤**（写清游戏里点哪里、怎么改）；");
                     sb.AppendLine("3. 若当前为标准日志且需要更深数据，简要说明可临时加 `-alllog -LOCALLOGTIMES` 打 1 局后导入复测（测完再删）。");

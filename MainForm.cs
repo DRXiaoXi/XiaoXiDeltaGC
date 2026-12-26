@@ -20,7 +20,7 @@ namespace XiaoXiDeltaGC
         {
             var sb = new StringBuilder();
             var m = s.Meta;
-            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.2.0) — 综合性能体检报告");
+            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v4.0.0) — 综合性能体检报告");
             sb.AppendLine();
             sb.AppendLine(string.Format("- **日志文件**: `{0}` ({1:F1} MB, {2})", s.DisplayName, m.RawBytes / 1048576.0, m.IsXorEncoded ? "XOR-0x5C加密" : "明文"));
             sb.AppendLine(string.Format("- **CPU / 内存 / 系统**: `{0}` | 内存 `{1}`{2}",
@@ -231,7 +231,7 @@ namespace XiaoXiDeltaGC
         public static string BuildComparisonMarkdown(List<SessionResult> sessions)
         {
             var sb = new StringBuilder();
-            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v3.2.0) — 多会话综合对比表");
+            sb.AppendLine("## 晓夕洲GC检测工具 (XiaoXiDeltaGC v4.0.0) — 多会话综合对比表");
             sb.AppendLine();
             sb.AppendLine("| 会话日志 | CPU | `-corelimit` | GC `NT` | `-alllog` | 统计口径 (N) | **GC P50 (ms)** | GC P90 | 估算FPS(均/P10) | Jank / 微卡顿 | 周期性卡顿 | 局内PSO / 流送池 |");
             sb.AppendLine("| :--- | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |");
@@ -392,6 +392,11 @@ namespace XiaoXiDeltaGC
 
         private const int WM_GETMINMAXINFO = 0x0024;
         private const int WM_NCHITTEST = 0x0084;
+        private const int WM_HOTKEY = 0x0312;
+        private const int WPR_HOTKEY_ID = 0x3321;
+        private const uint MOD_ALT = 0x0001, MOD_CONTROL = 0x0002, MOD_SHIFT = 0x0004;
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool RegisterHotKey(IntPtr hWnd, int id, uint modifiers, uint key);
+        [DllImport("user32.dll", SetLastError = true)] private static extern bool UnregisterHotKey(IntPtr hWnd, int id);
         private const int WS_MINIMIZEBOX = 0x00020000;
         private const int WS_MAXIMIZEBOX = 0x00010000;
         private const int WS_SYSMENU = 0x00080000;
@@ -408,7 +413,7 @@ namespace XiaoXiDeltaGC
         private Panel _pnlRail;
         private PictureBox _picBrand;
         private Label _lblBrandTitle, _lblBrandSub;
-        private NavRailButton[] _navBtns = new NavRailButton[4];
+        private NavRailButton[] _navBtns = new NavRailButton[5];
         private Panel _railDivider;
         private NavRailButton _btnRailLive, _btnRailHud, _btnRailMore, _btnRailUpdate;
         private ContextMenuStrip _moreMenu;
@@ -428,6 +433,10 @@ namespace XiaoXiDeltaGC
         private StutterView _stutterView;
         private MetricsView _metricsView;
         private SystemAiView _systemAiView;
+        private WprView _wprView;
+        private WprController _wprController;
+        private WprReport _latestWprReport;
+        private bool _wprHotkeyRegistered;
         private DragOverlayPanel _dragOverlay;
 
         private Panel _pnlFooter;
@@ -476,7 +485,7 @@ namespace XiaoXiDeltaGC
             }
             AutoScaleMode = AutoScaleMode.None;
             FormBorderStyle = FormBorderStyle.None;
-            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.2.0";
+            Text = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v4.0.0";
             ClientSize = new Size(S(1180), S(814));
             MinimumSize = new Size(S(960), S(674));
             StartPosition = FormStartPosition.CenterScreen;
@@ -570,6 +579,27 @@ namespace XiaoXiDeltaGC
                 m.Result = IntPtr.Zero;
                 return;
             }
+            if (m.Msg == WM_HOTKEY && m.WParam.ToInt32() == WPR_HOTKEY_ID && _wprController != null)
+            {
+                if (_wprController.IsRecording)
+                {
+                    _lblStatus.Text = "正在响应快捷键保存 WPR 抓拍...";
+                    System.Threading.Tasks.Task.Run((Action)delegate
+                    {
+                        try
+                        {
+                            _wprController.StopAndAnalyze();
+                            System.Media.SystemSounds.Asterisk.Play();
+                        }
+                        catch (Exception ex)
+                        {
+                            if (!IsDisposed) BeginInvoke((Action)delegate { _lblStatus.Text = "WPR 抓拍失败：" + ex.Message; });
+                        }
+                    });
+                }
+                m.Result = IntPtr.Zero;
+                return;
+            }
 
             if (m.Msg == WM_NCHITTEST && WindowState == FormWindowState.Normal)
             {
@@ -613,7 +643,7 @@ namespace XiaoXiDeltaGC
         private void BuildUi()
         {
             // ===== Custom Dark Title Bar =====
-            _titleBar = new CustomTitleBar(this, Icon, "晓夕洲GC检测工具", "XiaoXiDeltaGC v3.2.0", _dpiScale);
+            _titleBar = new CustomTitleBar(this, Icon, "晓夕洲GC检测工具", "XiaoXiDeltaGC v4.0.0", _dpiScale);
             Controls.Add(_titleBar);
 
             // ===== Left Navigation Rail =====
@@ -635,16 +665,16 @@ namespace XiaoXiDeltaGC
             };
             _lblBrandSub = new Label
             {
-                Text = "v3.2.0 · 流畅度体检",
+                Text = "v4.0.0 · 流畅度体检",
                 ForeColor = Theme.TextMuted,
                 Font = new Font("Microsoft YaHei UI", 7.8f),
                 BackColor = Color.Transparent
             };
 
-            string[] navNames = { "体检总览", "卡顿排查", "帧率与内存", "配置与 AI 助手" };
-            IconKind[] navIcons = { IconKind.Overview, IconKind.Stutter, IconKind.Metrics, IconKind.SystemAi };
-            Color[] navAccents = { Theme.AccentCyan, Theme.AccentCyan, Theme.AccentGreen, Theme.AccentPurple };
-            for (int i = 0; i < 4; i++)
+            string[] navNames = { "体检总览", "卡顿排查", "帧率与内存", "配置与 AI 助手", "系统深查 (WPR)" };
+            IconKind[] navIcons = { IconKind.Overview, IconKind.Stutter, IconKind.Metrics, IconKind.SystemAi, IconKind.Wpr };
+            Color[] navAccents = { Theme.AccentCyan, Theme.AccentCyan, Theme.AccentGreen, Theme.AccentPurple, Theme.AccentCyan };
+            for (int i = 0; i < 5; i++)
             {
                 int idx = i;
                 _navBtns[i] = new NavRailButton
@@ -757,6 +787,8 @@ namespace XiaoXiDeltaGC
             _stutterView = new StutterView(_dpiScale, ExportChartPng);
             _metricsView = new MetricsView(_dpiScale, _toolTip, ExportChartPng);
             _systemAiView = new SystemAiView(_dpiScale, () => _apiServer != null && _apiServer.IsRunning, () => _apiServer != null ? _apiServer.BaseUrl : "", msg => _lblStatus.Text = msg);
+            _wprController = new WprController();
+            _wprView = new WprView(_dpiScale, _wprController, OnWprReportReady, msg => _lblStatus.Text = msg, UpdateWprNavBadge);
 
             _emptyPanel.Dock = DockStyle.Fill;
             _loadingPanel.Dock = DockStyle.Fill;
@@ -764,8 +796,9 @@ namespace XiaoXiDeltaGC
             _stutterView.Dock = DockStyle.Fill;
             _metricsView.Dock = DockStyle.Fill;
             _systemAiView.Dock = DockStyle.Fill;
+            _wprView.Dock = DockStyle.Fill;
 
-            _pnlContentHost.Controls.AddRange(new Control[] { _emptyPanel, _loadingPanel, _overviewView, _stutterView, _metricsView, _systemAiView });
+            _pnlContentHost.Controls.AddRange(new Control[] { _emptyPanel, _loadingPanel, _overviewView, _stutterView, _metricsView, _systemAiView, _wprView });
             Controls.Add(_pnlContentHost);
 
             // ===== Footer Status Strip =====
@@ -851,17 +884,29 @@ namespace XiaoXiDeltaGC
 
         private void ShowNav(int navIdx)
         {
-            if (navIdx < 0 || navIdx >= 4) return;
+            if (navIdx < 0 || navIdx >= 5) return;
             _activeNav = navIdx;
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
                 _navBtns[i].IsActive = (i == navIdx);
                 _navBtns[i].Invalidate();
             }
             UpdateViewVisibility();
             if (navIdx == 3) _systemAiView.RefreshApiStatusBadge();
+            if (navIdx == 4 && !_wprHotkeyRegistered)
+            {
+                _wprHotkeyRegistered = RegisterHotKey(Handle, WPR_HOTKEY_ID, MOD_CONTROL | MOD_ALT, (uint)Keys.F9);
+                _wprController.SetHotkeyText(_wprHotkeyRegistered ? "Ctrl+Alt+F9" : "未注册，请手动保存");
+                if (!_wprHotkeyRegistered)
+                {
+                    _wprHotkeyRegistered = RegisterHotKey(Handle, WPR_HOTKEY_ID, MOD_CONTROL | MOD_SHIFT, (uint)Keys.F9);
+                    _wprController.SetHotkeyText(_wprHotkeyRegistered ? "Ctrl+Shift+F9" : "未注册，请手动保存");
+                }
+                _wprView.SyncHotkeyText();
+            }
             LayoutShell();
         }
+
 
         private void NavigateTo(int navIdx, int subIdx)
         {
@@ -881,11 +926,12 @@ namespace XiaoXiDeltaGC
             bool loading = _isBusy;
             bool hasSession = !loading && _currentSession != null;
             _loadingPanel.Visible = loading;
-            _emptyPanel.Visible = !loading && _currentSession == null;
+            _emptyPanel.Visible = !loading && _currentSession == null && _activeNav != 4;
             _overviewView.Visible = hasSession && _activeNav == 0;
             _stutterView.Visible = hasSession && _activeNav == 1;
             _metricsView.Visible = hasSession && _activeNav == 2;
             _systemAiView.Visible = hasSession && _activeNav == 3;
+            _wprView.Visible = !loading && _activeNav == 4;
             if (loading) _loadingPanel.BringToFront();
         }
 
@@ -901,6 +947,7 @@ namespace XiaoXiDeltaGC
                 _metricsView.UpdateView(_currentSession, _simpleMode);
                 _systemAiView.UpdateView(_currentSession, _sessions, _simpleMode, false);
             }
+            if (_wprView != null) _wprView.SetSimpleMode(_simpleMode);
             UpdateLogModePill();
             _lblStatus.Text = _simpleMode ? "已切换至「简洁模式」（大白话结论优先）" : "已切换至「专业模式」（展开全部技术参数与明细表）";
         }
@@ -979,7 +1026,7 @@ namespace XiaoXiDeltaGC
 
             int ny = S(70);
             int nH = S(40);
-            for (int i = 0; i < 4; i++)
+            for (int i = 0; i < 5; i++)
             {
                 _navBtns[i].SetBounds(S(10), ny, railW - S(20), nH);
                 ny += nH + S(4);
@@ -1046,6 +1093,7 @@ namespace XiaoXiDeltaGC
             if (_stutterView.Visible) _stutterView.LayoutAll();
             if (_metricsView.Visible) _metricsView.LayoutAll();
             if (_systemAiView.Visible) _systemAiView.LayoutAll();
+            if (_wprView.Visible) _wprView.LayoutAll();
             Invalidate();
         }
 
@@ -1365,12 +1413,21 @@ namespace XiaoXiDeltaGC
             if (s == null) { ShowEmptyState(true); return; }
             ShowEmptyState(false);
 
+            if (_latestWprReport != null)
+            {
+                EtlParser.Correlate(_latestWprReport, s);
+                s.WprReport = _latestWprReport;
+                s.Diagnosis = DiagnosticsEngine.Analyze(s);
+            }
+
             UpdateLogModePill();
             bool isLive = _liveTailer != null && _liveTailer.IsRunning;
             _overviewView.UpdateView(s, _simpleMode);
             _stutterView.UpdateView(s, _simpleMode, isLive);
             _metricsView.UpdateView(s, _simpleMode);
             _systemAiView.UpdateView(s, _sessions, _simpleMode, true);
+            if (_latestWprReport != null && _wprView != null) _wprView.UpdateReport(_latestWprReport);
+            UpdateWprNavBadge();
 
             // Nav rail badge for Stutter issues
             var model = UiSummaryBuilder.BuildOverview(s, _simpleMode);
@@ -1388,6 +1445,86 @@ namespace XiaoXiDeltaGC
 
             if (_hudForm != null && !_hudForm.IsDisposed)
                 _hudForm.UpdateData(_currentSession, isLive, LogDiscovery.IsGameRunning());
+        }
+
+        private void OnWprReportReady(WprReport report, string path)
+        {
+            if (report == null) return;
+            _latestWprReport = report;
+            SessionResult s = _currentSession;
+            if (s != null)
+            {
+                EtlParser.Correlate(report, s);
+                s.WprReport = report;
+                s.Diagnosis = DiagnosticsEngine.Analyze(s);
+                var model = UiSummaryBuilder.BuildOverview(s, _simpleMode);
+                int urgent = model.PriorityActions.Count(a => a.Severity == HealthLevel.Severe);
+                int warn = model.PriorityActions.Count(a => a.Severity == HealthLevel.Elevated);
+                _navBtns[0].BadgeText = (urgent + warn) > 0 ? (urgent + warn).ToString() : "";
+                _navBtns[0].BadgeColor = urgent > 0 ? Theme.DangerRed : Theme.WarnAmber;
+                _navBtns[0].Invalidate();
+                _stutterView.UpdateView(s, _simpleMode, _liveTailer != null && _liveTailer.IsRunning);
+                _overviewView.UpdateView(s, _simpleMode);
+                _systemAiView.UpdateView(s, _sessions, _simpleMode, false);
+                if (_wprView != null && !_wprView.IsDisposed)
+                    _wprView.UpdateReport(report);
+            }
+            if (_wprController != null) _wprController.SaveReportCache(report);
+            UpdateWprNavBadge();
+            _lblStatus.Text = "WPR 分析完成：" + report.EventCount.ToString("N0") + " 个事件";
+        }
+
+        private void UpdateWprNavBadge()
+        {
+            if (_navBtns[4] == null || _wprController == null) return;
+            if (_wprController.IsRecording)
+            {
+                _navBtns[4].BadgeText = "录";
+                _navBtns[4].BadgeColor = Theme.WarnAmber;
+            }
+            else if (_latestWprReport != null && _latestWprReport.Findings != null)
+            {
+                int sev = _latestWprReport.Findings.Count(f => f.Severity == "Severe");
+                int warn = _latestWprReport.Findings.Count(f => f.Severity == "Warning");
+                int tot = sev + warn;
+                _navBtns[4].BadgeText = tot > 0 ? tot.ToString() : "";
+                _navBtns[4].BadgeColor = sev > 0 ? Theme.DangerRed : Theme.WarnAmber;
+            }
+            else
+            {
+                _navBtns[4].BadgeText = "";
+                _navBtns[4].BadgeColor = Theme.AccentCyan;
+            }
+            _navBtns[4].Invalidate();
+        }
+
+        public Dictionary<string, object> GetWprStatusSnapshot()
+        {
+            return new Dictionary<string, object>
+            {
+                { "ok", true },
+                { "status", _wprController != null ? _wprController.Status : "idle" },
+                { "hotkey", _wprController != null ? _wprController.HotkeyText : "未注册" },
+                { "lastReportTime", _latestWprReport != null ? (object)_latestWprReport.TraceEndLocal : null },
+                { "captureBytes", _wprController != null ? _wprController.CaptureBytes() : 0L }
+            };
+        }
+
+        public WprReport GetWprReportSnapshot() { return _latestWprReport; }
+
+        public WprReport AnalyzeWprPath(string etlPath, string logPath, bool deleteAfter)
+        {
+            WprReport report = EtlParser.Parse(etlPath, CancellationToken.None, null);
+            SessionResult session = InvokeOnUi(() => _currentSession);
+            if (!String.IsNullOrEmpty(logPath) && File.Exists(logPath))
+            {
+                List<SessionResult> loaded = GcLogLoader.LoadPath(logPath, null, CancellationToken.None);
+                if (loaded.Count > 0) session = loaded[0];
+            }
+            if (session != null) EtlParser.Correlate(report, session);
+            if (!IsDisposed) BeginInvoke((Action)delegate { OnWprReportReady(report, etlPath); _wprView.UpdateReport(report); });
+            if (deleteAfter) try { File.Delete(etlPath); } catch { }
+            return report;
         }
 
         private void UpdateLogModePill()
@@ -1620,7 +1757,7 @@ namespace XiaoXiDeltaGC
         private void OnAboutClick(object sender, EventArgs e)
         {
             string msg =
-                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.2.0\n\n" +
+                "晓夕洲GC检测工具 (XiaoXiDeltaGC) v4.0.0\n\n" +
                 "【100% 安全与反作弊声明】\n" +
                 "• 纯只读磁盘日志解析：仅以共享只读方式读取 DeltaForce\\Saved\\Logs 下的 .log / .zip / .7z / .rar。\n" +
                 "• 零进程注入、零 Hook、零内存读写、零驱动加载、零修改游戏文件，完全不触碰 ACE 反作弊。\n\n" +
@@ -1657,7 +1794,8 @@ namespace XiaoXiDeltaGC
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
             if (files != null && files.Length > 0 && !string.IsNullOrEmpty(files[0]))
             {
-                StartLoadPathAsync(files[0]);
+                if (Path.GetExtension(files[0]).Equals(".etl", StringComparison.OrdinalIgnoreCase)) { ShowNav(4); _wprView.OpenPath(files[0]); }
+                else StartLoadPathAsync(files[0]);
             }
         }
 
@@ -1669,6 +1807,8 @@ namespace XiaoXiDeltaGC
                 try { _logRefreshTimer.Dispose(); } catch { }
                 _logRefreshTimer = null;
             }
+            if (_wprHotkeyRegistered) { try { UnregisterHotKey(Handle, WPR_HOTKEY_ID); } catch { } _wprHotkeyRegistered = false; }
+            if (_wprController != null) { try { _wprController.Dispose(); } catch { } }
             if (_updateCts != null) { try { _updateCts.Cancel(); } catch { } }
             if (_loadCts != null) { try { _loadCts.Cancel(); } catch { } }
             if (_loadTcs != null) { try { _loadTcs.TrySetResult(false); } catch { } }
@@ -1869,7 +2009,7 @@ namespace XiaoXiDeltaGC
                 { "ok", true },
                 { "app", "XiaoXiDeltaGC" },
                 { "nameCn", "晓夕洲GC检测工具" },
-                { "version", "3.2.0" },
+                { "version", "4.0.0" },
                 { "pid", Process.GetCurrentProcess().Id },
                 { "busy", _isBusy },
                 { "simpleMode", _simpleMode },

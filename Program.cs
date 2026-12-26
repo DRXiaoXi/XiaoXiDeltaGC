@@ -6,13 +6,14 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
+using System.Web.Script.Serialization;
 using System.Windows.Forms;
 
 [assembly: AssemblyTitle("XiaoXiDeltaGC")]
 [assembly: AssemblyDescription("晓夕洲GC检测工具 — 《三角洲行动》GC 延迟分析与实时监测工具")]
 [assembly: AssemblyProduct("XiaoXiDeltaGC")]
-[assembly: AssemblyVersion("3.2.0.0")]
-[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyVersion("4.0.0.0")]
+[assembly: AssemblyFileVersion("4.0.0.0")]
 
 namespace XiaoXiDeltaGC
 {
@@ -29,6 +30,16 @@ namespace XiaoXiDeltaGC
         [STAThread]
         private static int Main(string[] args)
         {
+            if (args != null && args.Length > 0 && args[0].Equals("--wpr-agent", StringComparison.OrdinalIgnoreCase))
+            {
+                string pipeName = null; int parentPid = 0;
+                for (int i = 1; i < args.Length; i++)
+                {
+                    if (args[i].StartsWith("--pipe=", StringComparison.OrdinalIgnoreCase)) pipeName = args[i].Substring(7);
+                    else if (args[i].StartsWith("--parent-pid=", StringComparison.OrdinalIgnoreCase)) int.TryParse(args[i].Substring(13), out parentPid);
+                }
+                return String.IsNullOrEmpty(pipeName) || parentPid <= 0 ? 1 : WprController.RunElevatedAgent(pipeName, parentPid);
+            }
             if (args != null && args.Length > 0 && IsCliMode(args))
             {
                 return RunCli(args);
@@ -79,6 +90,7 @@ namespace XiaoXiDeltaGC
             foreach (var a in args)
             {
                 if (a.Equals("--analyze", StringComparison.OrdinalIgnoreCase)
+                    || a.Equals("--analyze-etl", StringComparison.OrdinalIgnoreCase)
                     || a.Equals("--compare", StringComparison.OrdinalIgnoreCase)
                     || a.Equals("--help", StringComparison.OrdinalIgnoreCase)
                     || a.Equals("-h", StringComparison.OrdinalIgnoreCase)
@@ -101,6 +113,8 @@ namespace XiaoXiDeltaGC
             try
             {
                 string targetPath = null;
+                string etlPath = null, logPath = null, jsonOut = null;
+                bool wantAnalyzeEtl = false;
                 string csvOut = null;
                 string mdOut = null;
                 bool compare = false;
@@ -134,6 +148,20 @@ namespace XiaoXiDeltaGC
                     {
                         targetPath = args[++i];
                     }
+                    else if (a.Equals("--analyze-etl", StringComparison.OrdinalIgnoreCase))
+                    {
+                        wantAnalyzeEtl = true;
+                        if (i + 1 < args.Length && !args[i + 1].StartsWith("-")) etlPath = args[++i];
+                    }
+                    else if (a.StartsWith("--analyze-etl=", StringComparison.OrdinalIgnoreCase))
+                    {
+                        wantAnalyzeEtl = true;
+                        etlPath = a.Substring("--analyze-etl=".Length).Trim('"');
+                    }
+                    else if (a.Equals("--log", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) logPath = args[++i];
+                    else if (a.StartsWith("--log=", StringComparison.OrdinalIgnoreCase)) logPath = a.Substring("--log=".Length).Trim('"');
+                    else if (a.Equals("--json", StringComparison.OrdinalIgnoreCase) && i + 1 < args.Length) jsonOut = args[++i];
+                    else if (a.StartsWith("--json=", StringComparison.OrdinalIgnoreCase)) jsonOut = a.Substring("--json=".Length).Trim('"');
                     else if (a.StartsWith("--analyze=", StringComparison.OrdinalIgnoreCase))
                     {
                         targetPath = a.Substring("--analyze=".Length).Trim('"');
@@ -162,7 +190,7 @@ namespace XiaoXiDeltaGC
 
                 if (help)
                 {
-                    Console.WriteLine("XiaoXiDeltaGC v3.2.0 - 晓夕洲GC检测工具（日志裁切GC补录、跨帧跳号下界与零冲突画质方案版）");
+                    Console.WriteLine("XiaoXiDeltaGC v4.0.0 - 晓夕洲GC检测工具");
                     Console.WriteLine("用法:");
                     Console.WriteLine("  XiaoXiDeltaGC.exe                             启动图形界面（默认开启本地 Agent HTTP API: 127.0.0.1:19731）");
                     Console.WriteLine("  XiaoXiDeltaGC.exe --hud                       启动图形界面并打开置顶浮窗");
@@ -171,7 +199,28 @@ namespace XiaoXiDeltaGC
                     Console.WriteLine("  XiaoXiDeltaGC.exe --analyze <路径>            分析指定 .log / .zip / .7z / .rar / 日志目录");
                     Console.WriteLine("  XiaoXiDeltaGC.exe --analyze <路径> --compare  输出多会话横向对比 Markdown 表");
                     Console.WriteLine("  XiaoXiDeltaGC.exe --analyze <路径> --csv <out.csv> --md <out.md>");
+                    Console.WriteLine("  XiaoXiDeltaGC.exe --analyze-etl <file.etl> [--log <DeltaForce.log>] [--json <out.json>] [--md <out.md>] [--utf8]");
                     return 0;
+                }
+
+                if (wantAnalyzeEtl || !String.IsNullOrEmpty(etlPath))
+                {
+                    if (String.IsNullOrEmpty(etlPath) || !File.Exists(etlPath)) { Console.Error.WriteLine("ETL 文件不存在: " + (etlPath ?? "(未指定)")); return 2; }
+                    try
+                    {
+                        WprReport wr = EtlParser.Parse(etlPath, CancellationToken.None, null);
+                        if (!String.IsNullOrEmpty(logPath))
+                        {
+                            var loaded = GcLogLoader.LoadPath(logPath, null, CancellationToken.None);
+                            if (loaded.Count > 0) EtlParser.Correlate(wr, loaded[0]);
+                        }
+                        string md = wr.ToMarkdown();
+                        if (!String.IsNullOrEmpty(mdOut)) File.WriteAllText(mdOut, md, new UTF8Encoding(false));
+                        if (!String.IsNullOrEmpty(jsonOut)) File.WriteAllText(jsonOut, new JavaScriptSerializer { MaxJsonLength = 64 * 1024 * 1024 }.Serialize(wr), new UTF8Encoding(false));
+                        if (String.IsNullOrEmpty(mdOut) && String.IsNullOrEmpty(jsonOut)) Console.WriteLine(md);
+                        return 0;
+                    }
+                    catch (Exception ex) { Console.Error.WriteLine("ETL 解析失败: " + ex.Message); return 3; }
                 }
 
                 if (string.IsNullOrEmpty(targetPath))

@@ -22,6 +22,9 @@ namespace XiaoXiDeltaGC
         Dictionary<string, object> GetUiStatusSnapshot();
         List<SessionResult> GetSessionsSnapshot();
         SessionResult GetSessionSnapshot(int? index);
+        Dictionary<string, object> GetWprStatusSnapshot();
+        WprReport GetWprReportSnapshot();
+        WprReport AnalyzeWprPath(string etlPath, string logPath, bool deleteAfter);
 
         Task<bool> TriggerAutoScanAsync(int timeoutMs);
         Task<bool> TriggerLoadPathAsync(string path, int timeoutMs);
@@ -120,7 +123,7 @@ namespace XiaoXiDeltaGC
                 {
                     { "app", "XiaoXiDeltaGC" },
                     { "nameCn", "晓夕洲GC检测工具" },
-                    { "version", "3.1.2" },
+                    { "version", "4.0.0" },
                     { "pid", Process.GetCurrentProcess().Id },
                     { "host", "127.0.0.1" },
                     { "port", Port },
@@ -210,6 +213,16 @@ namespace XiaoXiDeltaGC
 
                 if (method == "GET")
                 {
+                    if (normPath == "/api/v1/wpr/status")
+                    {
+                        WriteJson(ns, 200, "OK", _host.InvokeOnUi(() => _host.GetWprStatusSnapshot()));
+                        return;
+                    }
+                    if (normPath == "/api/v1/wpr/report")
+                    {
+                        WriteJson(ns, 200, "OK", _host.InvokeOnUi(() => (object)_host.GetWprReportSnapshot()));
+                        return;
+                    }
                     if (normPath == "/" || normPath == "/api/v1/help" || normPath == "/api/v1")
                     {
                         WriteJson(ns, 200, "OK", BuildHelpSchema());
@@ -402,6 +415,20 @@ namespace XiaoXiDeltaGC
                 {
                     var req = ParseJsonDict(body);
 
+                    if (normPath == "/api/v1/wpr/analyze")
+                    {
+                        string etlPath = GetStr(req, "etlPath");
+                        string logPath = GetStr(req, "logPath");
+                        if (String.IsNullOrWhiteSpace(etlPath) || !File.Exists(etlPath) || !String.Equals(Path.GetExtension(etlPath), ".etl", StringComparison.OrdinalIgnoreCase))
+                        {
+                            WriteJson(ns, 400, "Bad Request", new Dictionary<string, object> { { "ok", false }, { "error", "etlPath 必须指向已有的 .etl 文件" } });
+                            return;
+                        }
+                        WprReport report = _host.AnalyzeWprPath(etlPath, logPath, GetBool(req, "deleteAfter", false));
+                        WriteJson(ns, 200, "OK", new Dictionary<string, object> { { "ok", true }, { "report", report } });
+                        return;
+                    }
+
                     if (normPath == "/api/v1/scan")
                     {
                         bool wait = GetBool(req, "wait", true);
@@ -551,13 +578,16 @@ namespace XiaoXiDeltaGC
             return new Dictionary<string, object>
             {
                 { "app", "XiaoXiDeltaGC (晓夕洲GC检测工具)" },
-                { "version", "3.1.2" },
+                { "version", "4.0.0" },
                 { "baseUrl", BaseUrl },
                 { "discoveryFile", DiscoveryFilePath },
                 { "auth", "none (127.0.0.1 loopback only)" },
                 { "routes", new object[]
                     {
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/status" }, { "desc", "读取软件运行状态、页签、实时监听、浮窗与已加载会话数" } },
+                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/wpr/status" }, { "desc", "只读读取 WPR 录制状态与临时 ETL 占用" } },
+                        new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/wpr/report" }, { "desc", "读取最近一次 WPR 分析报告" } },
+                        new Dictionary<string, object> { { "method", "POST" }, { "path", "/api/v1/wpr/analyze" }, { "body", "{ \"etlPath\": \"...etl\", \"logPath\": \"可选\", \"deleteAfter\": false }" }, { "desc", "对已有 ETL 文件做只读解析" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/sessions" }, { "desc", "列出当前加载的全部日志会话及核心指标摘要（含周期卡顿、着色器重预热与后台突发卡顿簇）" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/session/current" }, { "desc", "读取当前（或 ?index=N）会话的完整结构化体检 JSON（GC/FPS/Jank/周期卡顿/着色器/突发卡顿簇/元凶/内存/硬件/诊断）" } },
                         new Dictionary<string, object> { { "method", "GET" }, { "path", "/api/v1/events" }, { "desc", "读取详细事件数组：?type=gc|fps|jank|spikes|purewait|heavy|pso|memory|hotplug&filter=game30s|gameAll|all&limit=300" } },

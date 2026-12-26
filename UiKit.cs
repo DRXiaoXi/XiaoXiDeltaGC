@@ -887,6 +887,7 @@ namespace XiaoXiDeltaGC
         Stutter,
         Metrics,
         SystemAi,
+        Wpr,
         Live,
         Hud,
         More,
@@ -970,6 +971,13 @@ namespace XiaoXiDeltaGC
                             new PointF(X(0.50f), Y(0.10f))
                         });
                         g.FillEllipse(br, X(0.76f), Y(0.12f), s * 0.14f, s * 0.14f);
+                        break;
+                    case IconKind.Wpr:
+                        g.DrawEllipse(pen, X(0.12f), Y(0.12f), s * 0.76f, s * 0.76f);
+                        g.DrawLine(pen, X(0.50f), Y(0.22f), X(0.50f), Y(0.78f));
+                        g.DrawLine(pen, X(0.22f), Y(0.50f), X(0.78f), Y(0.50f));
+                        g.DrawLine(pen, X(0.30f), Y(0.30f), X(0.70f), Y(0.70f));
+                        g.DrawLine(pen, X(0.70f), Y(0.30f), X(0.30f), Y(0.70f));
                         break;
                     case IconKind.Live:
                         g.DrawEllipse(pen, X(0.14f), Y(0.14f), s * 0.72f, s * 0.72f);

@@ -10,6 +10,11 @@ $icon = Join-Path $dir "app.ico"
 $out = Join-Path $dir "XiaoXiDeltaGC.exe"
 $sources = @(
     "Models.cs",
+    "EtlNative.cs",
+    "WprModels.cs",
+    "EtlParser.cs",
+    "WprController.cs",
+    "WprView.cs",
     "UiKit.cs",
     "UiSummaryBuilder.cs",
     "LogDiscovery.cs",
@@ -31,7 +36,7 @@ $sources = @(
     "Program.cs"
 ) | ForEach-Object { Join-Path $dir $_ }
 
-& $csc /nologo /target:winexe /optimize+ /platform:anycpu /utf8output `
+& $csc /nologo /target:winexe /optimize+ /platform:x64 /langversion:5 /codepage:65001 /utf8output `
     /win32manifest:"$manifest" `
     /win32icon:"$icon" `
     /reference:System.dll `
@@ -41,6 +46,7 @@ $sources = @(
     /reference:System.IO.Compression.dll `
     /reference:System.IO.Compression.FileSystem.dll `
     /reference:System.Web.Extensions.dll `
+    /resource:"$(Join-Path $dir 'XiaoXiDeltaGC.wprp')",XiaoXiDeltaGC.wprp `
     /out:"$out" $sources
 
 if ($LASTEXITCODE -ne 0) {

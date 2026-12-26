@@ -13,10 +13,10 @@ using System.Windows.Forms;
 using Microsoft.Win32;
 
 [assembly: AssemblyTitle("XiaoXiDeltaGC Setup")]
-[assembly: AssemblyDescription("晓夕洲GC检测工具 v3.2.0 安装程序")]
+[assembly: AssemblyDescription("晓夕洲GC检测工具 v3.3.0 安装程序")]
 [assembly: AssemblyProduct("XiaoXiDeltaGC")]
-[assembly: AssemblyVersion("3.2.0.0")]
-[assembly: AssemblyFileVersion("3.2.0.0")]
+[assembly: AssemblyVersion("3.3.0.0")]
+[assembly: AssemblyFileVersion("3.3.0.0")]
 
 namespace XiaoXiDeltaGCSetup
 {
@@ -24,8 +24,8 @@ namespace XiaoXiDeltaGCSetup
     {
         public const string AppId = "XiaoXiDeltaGC";
         public const string AppNameCn = "晓夕洲GC检测工具";
-        public const string AppVersion = "3.2.0";
-        public const string DisplayName = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.2.0";
+        public const string AppVersion = "3.3.0";
+        public const string DisplayName = "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.3.0";
         public const string Publisher = "XiaoXi";
         public const string MainExeName = "XiaoXiDeltaGC.exe";
         public const string UninstallerName = "Uninstall.exe";
@@ -302,7 +302,7 @@ namespace XiaoXiDeltaGCSetup
                 CreateShortcut(
                     Path.Combine(desktop, SetupConstants.AppNameCn + ".lnk"),
                     mainExePath, "", targetDir,
-                    "晓夕洲GC检测工具 v3.2.0 — 《三角洲行动》性能体检与 AI 协同排障",
+                    "晓夕洲GC检测工具 v3.3.0 — 《三角洲行动》性能体检与 AI 协同排障",
                     iconLoc);
             }
 
@@ -315,7 +315,7 @@ namespace XiaoXiDeltaGCSetup
                 CreateShortcut(
                     Path.Combine(smDir, SetupConstants.AppNameCn + ".lnk"),
                     mainExePath, "", targetDir,
-                    "晓夕洲GC检测工具 v3.2.0",
+                    "晓夕洲GC检测工具 v3.3.0",
                     iconLoc);
                 CreateShortcut(
                     Path.Combine(smDir, "卸载 " + SetupConstants.AppNameCn + ".lnk"),
@@ -517,7 +517,7 @@ namespace XiaoXiDeltaGCSetup
             BackColor = SetupTheme.BgDark;
             ForeColor = SetupTheme.TextPrimary;
             Font = new Font("Microsoft YaHei UI", 9.0f);
-            Text = uninstallMode ? "卸载 — 晓夕洲GC检测工具 v3.2.0" : "安装向导 — 晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.2.0";
+            Text = uninstallMode ? "卸载 — 晓夕洲GC检测工具 v3.3.0" : "安装向导 — 晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.3.0";
             ClientSize = new Size(S(600), uninstallMode ? S(300) : S(420));
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
 
@@ -581,7 +581,7 @@ namespace XiaoXiDeltaGCSetup
 
             var lblTitle = new Label
             {
-                Text = _uninstallMode ? "卸载 晓夕洲GC检测工具 v3.2.0" : "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.2.0",
+                Text = _uninstallMode ? "卸载 晓夕洲GC检测工具 v3.3.0" : "晓夕洲GC检测工具 (XiaoXiDeltaGC) v3.3.0",
                 ForeColor = SetupTheme.TextPrimary,
                 Font = new Font("Microsoft YaHei UI", 12.2f, FontStyle.Bold),
                 Bounds = new Rectangle(S(76), S(16), innerW - S(90), S(26))

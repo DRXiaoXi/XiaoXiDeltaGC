@@ -468,6 +468,7 @@ namespace XiaoXiDeltaGC
                 _lblEventsBanner.ForeColor = hasAlert ? Theme.WarnAmber : Theme.AccentGreen;
             }
 
+
             _lvJanks.BeginUpdate();
             _lvJanks.Items.Clear();
             int rowIdx = 1;
@@ -480,7 +481,9 @@ namespace XiaoXiDeltaGC
                 var dSub = item.SubItems.Add(j.JankDurationMs.ToString("F1"));
                 dSub.ForeColor = j.JankDurationMs >= 200 ? Theme.DangerRed : Theme.WarnAmber;
                 item.SubItems.Add(j.MaxThreadMs.ToString("F1"));
-                var cSub = item.SubItems.Add(j.CorrelatedCulprit ?? "");
+                string culpritText = j.CorrelatedCulprit ?? "";
+                if (!String.IsNullOrEmpty(j.WprAttribution)) culpritText = String.IsNullOrEmpty(culpritText) ? "[WPR实锤] " + j.WprAttribution : culpritText + "  [WPR实锤] " + j.WprAttribution;
+                var cSub = item.SubItems.Add(culpritText);
                 cSub.ForeColor = (j.CorrelatedCulprit != null && j.CorrelatedCulprit.IndexOf("外设断连") >= 0) ? Theme.DangerRed : Theme.AccentCyan;
                 string tagStr = j.IsBackgroundLowFps
                     ? "[已过滤切屏5FPS]"
@@ -501,7 +504,9 @@ namespace XiaoXiDeltaGC
                 var dSub = item.SubItems.Add(fs.WallMs.ToString("F1"));
                 dSub.ForeColor = fs.WallMs >= 50 ? Theme.DangerRed : (fs.WallMs >= 30 ? Theme.WarnAmber : Theme.AccentCyan);
                 item.SubItems.Add(string.Format("GT:{0:F0} / W:{1:F0}", fs.GameThreadMs, fs.WaitMs));
-                var cSub = item.SubItems.Add(fs.CulpritSummary ?? "");
+                string frameCause = fs.CulpritSummary ?? "";
+                if (!String.IsNullOrEmpty(fs.WprAttribution)) frameCause += "  [WPR实锤] " + fs.WprAttribution;
+                var cSub = item.SubItems.Add(frameCause);
                 if (string.Equals(fs.CulpritKey, "PsoCompileSpike", StringComparison.Ordinal)) cSub.ForeColor = Theme.WarnAmber;
                 else if (string.Equals(fs.CulpritKey, "GcFrameSpike", StringComparison.Ordinal)) cSub.ForeColor = Theme.TextSecondary;
                 else cSub.ForeColor = Theme.AccentCyan;

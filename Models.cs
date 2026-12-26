@@ -272,6 +272,7 @@ namespace XiaoXiDeltaGC
         public string ExcludeTag;
         public string CorrelatedCulprit;
         public bool IsBackgroundLowFps;
+        public string WprAttribution;
 
         public bool IsCombatRealJank
         {
@@ -451,6 +452,7 @@ namespace XiaoXiDeltaGC
         public string DisplayStage;
         public string CulpritKey;      // PsoCompileSpike / UiCaptureSpike / StreamRtSpike / GcFrameSpike / RenderWaitSpike
         public string CulpritSummary;  // Human-readable culprit detail
+        public string WprAttribution;
     }
 
     internal sealed class AcePbcStormReport
@@ -795,6 +797,7 @@ namespace XiaoXiDeltaGC
 
     internal sealed class SessionResult
     {
+        public WprReport WprReport;
         public string DisplayName;
         public SessionMeta Meta = new SessionMeta();
         public List<GcEvent> GcEvents = new List<GcEvent>();

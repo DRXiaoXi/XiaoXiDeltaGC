@@ -112,3 +112,9 @@ detail = api("/api/v1/session/current")["session"]
 print("GC P50:", detail["gc"]["game30s"]["p50"], "ms")
 print("建议:", detail["diagnosis"]["recommendedLaunchFlag"])
 ```
+WPR 只读接口（v4.0.0）
+
+- `GET /api/v1/wpr/status` 返回录制状态、热键、最近报告时间和捕获目录占用。
+- `GET /api/v1/wpr/report` 返回最近一份 ETL 解析报告。
+- `POST /api/v1/wpr/analyze` 接受 `{ "etlPath": "...etl", "logPath": "可选", "deleteAfter": false }`，只解析已存在的 ETL 文件。
+

@@ -184,6 +184,22 @@ namespace XiaoXiDeltaGC
             }
 
             AddNonGcFindings(session, report);
+            if (session.WprReport != null)
+            {
+                foreach (WprFinding wf in session.WprReport.Findings)
+                {
+                    if (wf.Severity == "Severe" || wf.Severity == "Warning")
+                    {
+                        string detail = string.IsNullOrEmpty(wf.Recommendation) ? wf.Summary : (wf.Summary + " " + wf.Recommendation);
+                        report.Findings.Add(new DiagnosticItem
+                        {
+                            Severity = wf.Severity == "Severe" ? HealthLevel.Severe : HealthLevel.Elevated,
+                            Title = "[WPR] " + wf.Title,
+                            Detail = detail
+                        });
+                    }
+                }
+            }
 
             string stageLabel = (session.Game30sStats != null && session.Game30sStats.Count >= 3) ? "实战 30s 周期 GC" : "局内 GC";
             string fpsPart = session.GameFpsStats != null ? string.Format(" | 估算实战均值 ~{0:F0} FPS (P10: {1:F0})", session.GameFpsStats.Mean, session.GameFpsStats.P10Low) : "";

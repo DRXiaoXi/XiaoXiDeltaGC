@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="utf-8"?>
+<WindowsPerformanceRecorder Version="1.0" Author="XiaoXiDeltaGC" Copyright="GPL-3.0-only" Company="XiaoXiDeltaGC">
+  <Profiles>
+    <!-- 系统内核收集器：内存模式环形缓冲（约 512MB 上限，0 磁盘写入，滚动保留最近约 30-60 秒） -->
+    <SystemCollector Id="XiaoXiSystemCollector_Mem" Name="NT Kernel Logger">
+      <BufferSize Value="1024"/>
+      <Buffers Value="512"/>
+    </SystemCollector>
+
+    <!-- 系统内核收集器：短时定长文件模式（仅用于 30-60 秒定向采样） -->
+    <SystemCollector Id="XiaoXiSystemCollector_File" Name="NT Kernel Logger">
+      <BufferSize Value="1024"/>
+      <Buffers Value="128"/>
+    </SystemCollector>
+
+    <!-- 用户态/图形事件收集器：仅订阅精简 DxgKrnl 事件 -->
+    <EventCollector Id="XiaoXiEventCollector_Mem" Name="XiaoXiDeltaGC_DxgEvents">
+      <BufferSize Value="1024"/>
+      <Buffers Value="64"/>
+    </EventCollector>
+
+    <EventCollector Id="XiaoXiEventCollector_File" Name="XiaoXiDeltaGC_DxgEvents">
+      <BufferSize Value="1024"/>
+      <Buffers Value="32"/>
+    </EventCollector>
+
+    <!-- 内核事件提供程序：仅保留卡顿归因必需的 7 项关键字 + 3 项调用栈 -->
+    <SystemProvider Id="XiaoXiSystemProvider">
+      <Keywords>
+        <Keyword Value="ProcessThread"/>
+        <Keyword Value="Loader"/>
+        <Keyword Value="CSwitch"/>
+        <Keyword Value="ReadyThread"/>
+        <Keyword Value="SampledProfile"/>
+        <Keyword Value="DPC"/>
+        <Keyword Value="Interrupt"/>
+      </Keywords>
+      <Stacks>
+        <Stack Value="SampledProfile"/>
+        <Stack Value="CSwitch"/>
+        <Stack Value="ReadyThread"/>
+      </Stacks>
+    </SystemProvider>
+
+    <!-- 精简 DxgKrnl（呈现/垂直同步/基础 GPU 调度），比 GPU.Light 体积大幅缩小 -->
+    <EventProvider Id="XiaoXiDxgKrnlProvider" Name="Microsoft-Windows-DxgKrnl" NonPagedMemory="true" Level="5">
+      <Keywords>
+        <Keyword Value="0x45"/>
+      </Keywords>
+    </EventProvider>
+
+    <!-- 默认推荐：内存环形缓冲模式（wpr -start XiaoXiDeltaGC.wprp!DeltaForceStutter） -->
+    <Profile Id="DeltaForceStutter.Light.Memory" Name="DeltaForceStutter" Description="XiaoXiDeltaGC slim stutter trace (Memory ring buffer, 0 disk IO, ~30-60s rolling)" LoggingMode="Memory" DetailLevel="Light">
+      <Collectors>
+        <SystemCollectorId Value="XiaoXiSystemCollector_Mem">
+          <SystemProviderId Value="XiaoXiSystemProvider"/>
+        </SystemCollectorId>
+        <EventCollectorId Value="XiaoXiEventCollector_Mem">
+          <EventProviders>
+            <EventProviderId Value="XiaoXiDxgKrnlProvider"/>
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+    </Profile>
+
+    <!-- 进阶定长：文件录制模式（wpr -start XiaoXiDeltaGC.wprp!DeltaForceStutter -filemode） -->
+    <Profile Id="DeltaForceStutter.Light.File" Name="DeltaForceStutter" Description="XiaoXiDeltaGC slim stutter trace (File mode, fixed 30-60s capture)" LoggingMode="File" DetailLevel="Light">
+      <Collectors>
+        <SystemCollectorId Value="XiaoXiSystemCollector_File">
+          <SystemProviderId Value="XiaoXiSystemProvider"/>
+        </SystemCollectorId>
+        <EventCollectorId Value="XiaoXiEventCollector_File">
+          <EventProviders>
+            <EventProviderId Value="XiaoXiDxgKrnlProvider"/>
+          </EventProviders>
+        </EventCollectorId>
+      </Collectors>
+    </Profile>
+  </Profiles>
+</WindowsPerformanceRecorder>

@@ -1,8 +1,8 @@
 param(
     [switch]$SkipMainBuild,
     [string]$OutputDirectory = '',
-    [string]$Version = '3.2.0',
-    [string]$SemVer = '3.2.0',
+    [string]$Version = '4.0.0',
+    [string]$SemVer = '4.0.0',
     [string]$GitHubRepo = 'DRXiaoXi/XiaoXiDeltaGC',
     [string]$ServerBaseUrl = 'https://deltaxiaoxi.xin/xiaoxideltagc',
     [string]$ReleaseNotes = ''
@@ -35,7 +35,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $payloadZip = Join-Path $releaseDir '_payload_tmp.zip'
 if (Test-Path $payloadZip) { Remove-Item $payloadZip -Force }
 
-$payloadFiles = @('XiaoXiDeltaGC.exe', 'README.md', 'AGENT_API.md', 'app.ico')
+$payloadFiles = @('XiaoXiDeltaGC.exe', 'XiaoXiDeltaGC.wprp', 'README.md', 'AGENT_API.md', 'app.ico')
 $zip = [System.IO.Compression.ZipFile]::Open($payloadZip, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
     foreach ($f in $payloadFiles) {
@@ -89,7 +89,7 @@ if (Test-Path $portableZip) { Remove-Item $portableZip -Force }
 $pZip = [System.IO.Compression.ZipFile]::Open($portableZip, [System.IO.Compression.ZipArchiveMode]::Create)
 try {
     $folderPrefix = "XiaoXiDeltaGC_v$version/"
-    foreach ($f in @('XiaoXiDeltaGC.exe', 'README.md', 'AGENT_API.md')) {
+    foreach ($f in @('XiaoXiDeltaGC.exe', 'XiaoXiDeltaGC.wprp', 'README.md', 'AGENT_API.md')) {
         $src = Join-Path $root $f
         [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile($pZip, $src, ($folderPrefix + $f), [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
     }
